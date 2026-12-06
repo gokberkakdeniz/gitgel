@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.14 — 2026-12-06
+
+### Changed
+- Branches: repos sort by name after the pinned ones.
+
+### Improved
+- Faster Blame in Review, with less memory.
+- Branches shows each repo sooner on the first scan, with pulsing dots for counts still loading.
+- Review opens without waiting for a running scan.
+- Faster scan of a repo with many worktrees.
+
 ## 0.2.13 — 2026-11-27
 
 ### Fixed
