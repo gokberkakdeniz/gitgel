@@ -777,8 +777,9 @@ Every active branch, whether or not it is in a project, and each repo's base bra
   Branch…" (§15 "Checkout branch"). A repo with only remote
   matches still gets its band. The subtitle counts its repo but not the remote branches; the band
   count leaves them out too.
-- Repos sorted by their newest row, rows newest first (by the age shown). Pinned repos come
-  first, in the order they were pinned (a missing one too), then the rest as above.
+- Pinned repos first, in the order they were pinned (a missing one too), then the rest by name
+  (case-insensitive), so a repo keeps its place while scans come in; rows newest first (by the
+  age shown).
 - While the first scan runs: muted "Scanning repositories…" (the list fills in repo by repo;
   a repo's rows can come before their counts, which show pulsing dots until then; planned,
   T31.4).

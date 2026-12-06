@@ -122,7 +122,7 @@ const scans = [
 ];
 
 describe('branchGroups', () => {
-  it('lists every active entry by default, newest repo first, missing last', () => {
+  it('lists every active entry by default, repos by name, missing last', () => {
     const groups = branchGroups(config, scans, '');
     expect(groups.map((g) => [g.scan.repo.id, g.rows.map((r) => r.branch)])).toEqual([
       ['r_1', ['a', 'in-project']],
@@ -139,9 +139,22 @@ describe('branchGroups', () => {
   it('"Not in a project" drops project entries and empty repos', () => {
     const groups = branchGroups(config, scans, '', 'unassigned');
     expect(groups.map((g) => [g.scan.repo.id, g.rows.map((r) => r.branch)])).toEqual([
-      ['r_2', ['b', null]],
       ['r_1', ['a']],
+      ['r_2', ['b', null]],
     ]);
+  });
+
+  it('orders repos by name, not by activity, ignoring case', () => {
+    const named = (id: string, name: string, at: number) => ({
+      ...scan(id, [entry(id, 'x', at)]),
+      name,
+    });
+    const groups = branchGroups(
+      config,
+      [named('r_a', 'zeta', 900), named('r_b', 'Alpha', 1), named('r_c', 'beta', 500)],
+      '',
+    );
+    expect(groups.map((g) => g.scan.name)).toEqual(['Alpha', 'beta', 'zeta']);
   });
 
   it('filters rows and hides missing repos while filtering', () => {

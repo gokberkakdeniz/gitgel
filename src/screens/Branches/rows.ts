@@ -66,9 +66,11 @@ function matchesWords(fields: (string | null)[], filter: string): boolean {
   return terms.every((t) => haystack.includes(t));
 }
 
+const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
 /**
- * Repo groups in display order: pinned repos first, in pin order, then the others with the
- * newest activity first; rows newest first (as scanned). While filtering, a band also lists the
+ * Repo groups in display order: pinned repos first, in pin order, then the others by name, so
+ * a repo keeps its place while scans come in; rows newest first (as scanned). While filtering, a band also lists the
  * matching remote branches. Repos without rows or remote matches are left out, except missing repos, which are listed last so
  * their "Path Not Found" band stays visible (only while not filtering), and `keepRepoId`, the
  * repo being focused.
@@ -104,9 +106,7 @@ export function branchGroups(
       groups.push({ scan, rows, stashes, remotes });
     }
   }
-  const newest = (g: RepoGroup) =>
-    Math.max(0, ...g.rows.map((r) => r.changedAt ?? r.lastCommitAt ?? 0), ...g.remotes.map((r) => r.lastCommitAt));
-  groups.sort((a, b) => newest(b) - newest(a));
+  groups.sort((a, b) => byName.compare(a.scan.name, b.scan.name));
   const pins = config.pinnedRepos;
   const pinned = pins.flatMap((id) => [...groups, ...missing].filter((g) => g.scan.repo.id === id));
   const unpinned = (list: RepoGroup[]) => list.filter((g) => !pins.includes(g.scan.repo.id));

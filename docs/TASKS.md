@@ -442,6 +442,8 @@ it was done within a topic.
   is not remembered and is dropped when the filter is cleared; the filter applies 150 ms after the
   last keystroke — 2026-10-09
 - [x] Branches: each repo band has a Fetch button (hover, before the count) for a repo with a remote — 2026-10-12
+- [x] Branches: repos after the pinned ones are sorted by name (case-insensitive) instead of
+  newest activity, so a band keeps its place while scans come in — 2026-12-06
 
 ### Projects
 - [x] Sidebar: a project with entries opens its review (sidebar kept shown), an
