@@ -354,7 +354,8 @@ fn push(hunks: &mut Vec<BlameHunk>, start: u32, lines: u32, commit: Option<u32>)
 
 /// `committed` (the blame of `path` at `commit`) moved onto `content`, a newer text of the file
 /// (what the diff shows: the index's or the working tree's): a line kept from `commit` has its
-/// commit, any other none. A file `commit` lacks gives no hunks.
+/// commit, any other none. A file `commit` lacks, or one with text but no blame (git failed or
+/// the blame was killed), gives no hunks.
 pub fn onto_content(
     repo_path: &Path,
     commit: &str,
@@ -373,6 +374,9 @@ pub fn onto_content(
         return Ok(Blame::default());
     };
     let old = blob.content();
+    if committed.hunks.is_empty() && !old.is_empty() {
+        return Ok(Blame::default());
+    }
     let new = content.as_bytes();
 
     // Each committed line's commit.
@@ -521,6 +525,21 @@ mod tests {
         let b = Blames::default().get(&git, t.path(), &tip.to_string(), "nope");
         assert!(b.hunks.is_empty());
         let b = onto_content(t.path(), &tip.to_string(), "nope", &b, "x\n").unwrap();
+        assert!(b.hunks.is_empty());
+    }
+
+    #[test]
+    fn a_failed_blame_gives_no_lines_onto_content() {
+        let t = TestRepo::new();
+        let tip = t.commit_on("main", &[("f", Some(b"a\nb\n"))], "first", 1);
+        let b = onto_content(
+            t.path(),
+            &tip.to_string(),
+            "f",
+            &Blame::default(),
+            "a\nnew\nb\n",
+        )
+        .unwrap();
         assert!(b.hunks.is_empty());
     }
 
