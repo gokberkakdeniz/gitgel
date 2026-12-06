@@ -12,8 +12,9 @@ a task in `docs/TASKS.md` (or is dropped) and leaves this file.
   Proposal: keep the first group disabled, leave out the second.
 - **Slow scans of a large repository** (2026-11-25). A 19-worktree monorepo takes 43–59 s on
   the first scan after launch (worktree status read one by one, stash changes recomputed) and
-  ~2 s on every scan after it (upstream comparison not cached). Analysis and options:
-  `docs/SCAN-PERFORMANCE.md`.
+  ~2 s on every scan after it (upstream comparison not cached). A second machine (2026-12-02,
+  2–3 worktrees) takes 2.8–7.4 s on launch, mostly the same worktree status. Analysis and
+  options: `docs/SCAN-PERFORMANCE.md`.
 - **Tags after pushing** (2026-11-21; pushing one is T28.1). Fetch brings only the tags on the
   commits it fetches and keeps a tag the remote deleted (no `--prune-tags`); pushing every tag
   at once (`git push --tags`) does not exist.

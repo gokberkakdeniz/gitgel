@@ -146,9 +146,61 @@ In order of value for the effort:
   (`show_untracked_content`).
 - `git count-objects -vH` and, with many loose objects, `git gc`.
 
+## A second machine (log of 2026-12-02)
+
+Another exported log (Gitgel 0.2.1 → 0.2.13, libgit2 1.9.7), from a machine with smaller
+repositories: "frontend" with 25–31 branches outside the active list and 2–3 worktrees,
+"backend" with 47–64 and 1–2. The 19-worktree case above does not occur here.
+
+### Every other scan: fast
+
+The last log file (2026-11-23 → 2026-12-02): 636 scans of frontend, 780 of backend.
+
+| | Median | p90 | Max | Over 5 s |
+|---|---|---|---|---|
+| frontend | 131 ms | 573 ms | 8 545 ms | 7 |
+| backend | 108 ms | 501 ms | 7 685 ms | 1 |
+
+`remotes` (p90 300–400 ms) and `branches` are the usual cost. `upstream`, the steady cost above,
+is 2–5 ms here (median). Of the 8 scans over 5 s, 4 are the first after a launch; the other 4
+(e.g. 2026-11-27 10:40 and 14:31) are all `status` of every worktree, most likely the refresh
+button rereading the working trees.
+
+### The first scan after launch: 2.8–7.4 s, ~300 MB
+
+The two repositories are scanned in parallel, so frontend sets the time:
+
+| When | Total | status | merged | stats | Memory |
+|---|---|---|---|---|---|
+| 2026-11-24 09:19 | 6 224 ms | 3× 4 826 ms | 2× 825 ms | 19× 447 ms | 318 MB |
+| 2026-11-27 10:31 | 6 973 ms | 3× 4 444 ms | 2× 879 ms | 20× 874 ms | 323 MB |
+| 2026-11-30 14:22 | 4 339 ms | 2× 3 021 ms | 2× 792 ms | 3× 48 ms | 266 MB |
+| 2026-12-01 13:33 | 2 796 ms | 2× 1 946 ms | 2× 716 ms | 3× 49 ms | 273 MB |
+| 2026-12-02 12:00 | 4 792 ms | 2× 3 784 ms | 2× 888 ms | 2× 41 ms | 278 MB |
+| 2026-12-02 13:02 | 5 245 ms | 2× 3 626 ms | 2× 1 025 ms | 2× 42 ms | 299 MB |
+
+- **status** is 70–80% of it: ~1.5–1.9 s per frontend worktree, read one after the other (the
+  same cause as above, with fewer worktrees). Backend's single worktree takes 0.2–1 s.
+- **merged** (0.7–1 s for frontend, 0.3–0.7 s for backend) and **stats** (up to 0.9 s with many
+  active entries) are computed from nothing after every launch; on later scans both are cached
+  (0 ms).
+- No stash cost (0–8 ms) and no full object cache (~120/256 MB).
+
+### What applies here
+
+- Item 2 (worktrees of one repository in parallel) is the largest gain: frontend's 3.6–5.6 s of
+  status would become about one worktree's, ~2 s.
+- Item 4 (SHA-keyed results on disk, including the merged state) removes another ~1–1.5 s.
+- Items 1 and 3 change nothing on this machine (upstream and stashes are already cheap).
+- ~1.5–1.9 s for one worktree of a 25-branch repository is a lot: `git status --porcelain | wc -l`
+  in each frontend worktree would show whether untracked build output or dependencies are read
+  (see "What the user can do now").
+
 ## How the log was read
 
 - Per-phase numbers: every `scan frontend:` line of the last log file, split on `, ` inside the
   parentheses (`<phase>[ cached][ N×] <ms> ms`).
 - Cold starts: a `Gitgel <version>` line (launch) followed by the first scan of the repository;
   the scan line's trailing `· N MB` is the process memory.
+- The second machine: the same, over the last file of the 2026-12-02 export (`===== Gitgel.log`);
+  launches are its `Gitgel <version>` lines.
