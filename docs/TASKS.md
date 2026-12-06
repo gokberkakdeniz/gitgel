@@ -400,6 +400,7 @@ rather than as a task is under "Done on request".
 
 ### Phase 30 — Blame through git
 - [x] T30.1 Blame from `git blame`, cached, one at a time — 2026-12-06
+- [x] T30.2 ✋ Checkpoint — blame through git — 2026-12-06
 
 ## Done on request
 
@@ -815,11 +816,3 @@ it was done within a topic.
 - **Depends on:** T29.2
 - **Steps:** run the app; show the band menu and the orphan modal on a repo with gone and merged
   branches (and the large one, for speed).
-
-### Phase 30 — Blame through git
-
-#### T30.2 ✋ Checkpoint — blame through git
-- **Depends on:** T30.1
-- **Steps:** run the app with Blame on; open a big file with a long history (gitgel's
-  `docs/SPEC.md`), move the cursor, save it a few times from an editor, switch files; show the
-  log lines and the memory.
