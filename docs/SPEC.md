@@ -191,6 +191,7 @@ gitgel/
 ├─ .githooks/commit-msg           # Conventional Commits only (§0)
 ├─ scripts/make-fixtures.sh       # test repositories (§12)
 ├─ scripts/make-demo.sh           # the README screenshots' demo repositories (§12)
+├─ scripts/make-perf.mjs          # large repositories that reproduce slow scans (§12)
 ├─ scripts/i18n-check.mjs         # `pnpm i18n:check`: en/tr key parity, MF2 validity, the code's keys and variables
 ├─ scripts/release.sh             # `pnpm release` (§12)
 ├─ index.html  package.json  pnpm-lock.yaml  .nvmrc  vite.config.ts  tsconfig*.json  biome.json
@@ -2479,6 +2480,15 @@ Icons (copy into `src/components/icons.tsx`): sidebar toggle `Sidebar.dc.html:27
   `docs/assets/` (WebP; window 1440×900, dark, with its shadow on a generated gradient
   wallpaper); its recording is `demo.webp`, an animated WebP
   (an image, so `<img>` plays it; a video file in the repository does not play in a README).
+- **Perf repositories:** `node scripts/make-perf.mjs large|small` builds the repositories of
+  `docs/SCAN-PERFORMANCE.md` in `~/gitgel-perf/<preset>` (or `$GITGEL_PERF`, marker
+  `.gitgel-perf`) with one `git fast-import`: `large` is a frontend with 300k commits on main
+  over 4.5 years, 1454 local and 2377 remote-tracking branches, a 1210-section branch config,
+  19 worktrees and 40 stashes (8 with 3000 untracked files), plus a small backend; `small` the
+  second machine's. Like the demo, the config sits in the preset's own home; `open <preset>`
+  starts the app on it, `scans <preset>` prints its scan lines, `fetch <preset>` moves
+  `origin/main` and `churn <preset>` writes and deletes 8000 untracked files in a worktree.
+  `PERF_FILES` sets the tracked file count (30000).
 - **Performance targets:** first scan < 3 s; a file change reaches the screen in < 1 s (300 ms
   debounce included); a full rescan with nothing changed < 300 ms; switching files in Review is
   instant; an event storm (hundreds of files) is merged into a few jobs without freezing the UI.

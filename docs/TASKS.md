@@ -806,6 +806,9 @@ it was done within a topic.
   CSS, JSON and HTML, and a pre-commit hook (`.githooks/pre-commit`) that runs it with `tsc`,
   `pnpm i18n:check`, `cargo fmt --check` and clippy — 2026-11-14
 - [x] Commit messages must be Conventional Commits (`.githooks/commit-msg`) — 2026-11-14
+- [x] Perf repositories: `scripts/make-perf.mjs` builds the slow scans of
+  `docs/SCAN-PERFORMANCE.md` (frontend with 543k commits, 1454 branches, 19 worktrees, 40
+  stashes) in `~/gitgel-perf`, with `open`, `scans`, `fetch` and `churn` — 2026-12-06
 
 ---
 
