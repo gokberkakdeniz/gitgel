@@ -7,11 +7,17 @@ use crate::state::AppState;
 
 /// The process's physical footprint in MB (Activity Monitor's "Memory" column).
 pub fn footprint_mb() -> u64 {
+    footprint_mb_of(std::process::id() as i32)
+}
+
+/// The physical footprint in MB of process `pid` (one of ours, e.g. a `git blame`); 0 if it
+/// cannot be read.
+pub fn footprint_mb_of(pid: i32) -> u64 {
     let mut info = std::mem::MaybeUninit::<libc::rusage_info_v2>::zeroed();
     // SAFETY: `info` is a valid, writable rusage_info_v2 for the V2 flavour.
     let rc = unsafe {
         libc::proc_pid_rusage(
-            std::process::id() as i32,
+            pid,
             libc::RUSAGE_INFO_V2,
             info.as_mut_ptr() as *mut libc::rusage_info_t,
         )

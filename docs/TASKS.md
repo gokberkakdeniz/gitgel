@@ -398,6 +398,9 @@ rather than as a task is under "Done on request".
     it is also "gone". The run is refused, not trimmed, when a listed branch changed, so the toast
     count is exact.
 
+### Phase 30 — Blame through git
+- [x] T30.1 Blame from `git blame`, cached, one at a time — 2026-12-06
+
 ## Done on request
 
 Work asked for in chat rather than as a task, one line each, grouped by topic and in the order
@@ -814,49 +817,6 @@ it was done within a topic.
   branches (and the large one, for speed).
 
 ### Phase 30 — Blame through git
-
-#### T30.1 Blame from `git blame`, cached, one at a time
-- **Depends on:** —
-- **Why:** on the work Mac Gitgel climbed to 4.6 GB with fans on (log of 2026-12-02): libgit2's
-  blame took 30 s to 18 min per file (`Form.controller.php`, 868 KB: 300 s), and every save of a
-  worktree file started a new full blame next to the ones still running (four 14-minute blames of
-  `WorkflowTask.controller.php` at once). `git blame` does the same files in well under a second.
-  User decision 2026-12-06: blame reads through the git CLI; our own cache, a 60 s and 256 MB
-  limit, no `-c` tuning of git.
-- **Spec:** SPEC §0 "Rules", §1 "Out of scope", §2 "Git access", §3 (`blame.rs`), §5 "Blame",
-  §9 `get_blame`, §10 "Setup and boundary" — the `(planned, T30.1)` parts.
-- **Files:** `src-tauri/src/git/blame.rs`, `src-tauri/src/history.rs` (`get_blame`),
-  `src-tauri/src/state.rs` (the blame cache), `src-tauri/clippy.toml` (comment + exception).
-  No frontend change: the line shows nothing until the blame comes, as today.
-- **Steps:**
-  1. Git's path: `command -v git` through `run::probe` (as `ai.rs` finds the AI CLIs), once per
-     launch; not found → every blame is empty. Never `/usr/bin/git` blindly: without the Command
-     Line Tools it opens the install dialog.
-  2. Run `git -C <repo> blame --incremental --root --ignore-revs-file "" <commit> -- <path>` with
-     `std::process::Command` (`#[allow]` + comment, like `ssh.rs`), stdin null, stdout and stderr
-     read on their own threads, env `GIT_NO_LAZY_FETCH=1`, `GIT_TERMINAL_PROMPT=0`,
-     `GIT_OPTIONAL_LOCKS=0`. Parse the incremental records (header `<sha> <orig> <final> <n>`;
-     `author`, `committer-time`, `summary` only on a sha's first record; each ends at `filename`;
-     records come out of order) into today's `Blame` (neighbouring runs of one commit merged).
-  3. Limits: a watcher polls the child every 200 ms — past 60 s, or `proc_pid_rusage`'s
-     `ri_phys_footprint` (as `memory.rs`) past 256 MB, SIGKILL. Clear the stored pid before
-     `wait()` so nobody kills a reused pid.
-  4. Cache in `AppState`: key (repo folder, commit, path) → `Blame`, about 64 entries, oldest
-     dropped. A blame that ends (any exit, or killed by a limit) is cached, so a failing file is
-     not retried; one killed because another file was asked for is not.
-  5. One at a time: the running blame (key, pid) sits in the state behind a `Condvar`. A request
-     for the same key waits for it; for another key it kills the running one and starts its own.
-     A waiter whose blame was killed that way returns empty instead of restarting it.
-  6. `content`: no blame of it any more. Read the file at the commit (git2), line-diff it against
-     `content` (`git2::Patch::from_buffers`), and give each kept line its committed line's commit,
-     every other line none.
-  7. Log one line per blame as today, plus why it was killed when it was.
-  8. Tests: the existing three in `blame.rs` on the git path (skip when git is missing), plus
-     records out of order, a rename (git follows it), and the content mapping.
-- **Acceptance:** on a large file with a long history the blame comes in a second or two and the
-  app stays under a few hundred MB; saving the file over and over in an editor runs no new blame
-  (log); switching files kills the running blame; a blame over the limits is killed once and not
-  retried.
 
 #### T30.2 ✋ Checkpoint — blame through git
 - **Depends on:** T30.1

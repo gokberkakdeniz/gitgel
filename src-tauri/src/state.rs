@@ -30,6 +30,8 @@ pub struct Inner {
     pub watch: Watcher,
     /// Scripts running or recently finished.
     pub runs: Mutex<Runs>,
+    /// Blames of this launch: done, and the one running (§5 "Blame").
+    pub blames: crate::git::blame::Blames,
 }
 
 impl AppState {
@@ -44,6 +46,7 @@ impl AppState {
             layouts: Mutex::new(HashMap::new()),
             watch: Watcher::default(),
             runs: Mutex::new(Runs::default()),
+            blames: Default::default(),
         }))
     }
 }

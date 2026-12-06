@@ -1,11 +1,13 @@
 //! A branch's history for the History screen (§16): pages, search, the refs it can show.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::config;
 use crate::error::AppError;
 use crate::git::{blame, history, refs};
 use crate::model::{Blame, HistoryPage, RepoConfig};
+use crate::scripts::run;
 use crate::state::{lock, AppState};
 use crate::timing::Timings;
 
@@ -89,7 +91,7 @@ pub fn get_history(
 }
 
 /// Who last changed each line of `path` as `rev` has it (§5 "Blame"); with `content`, of that
-/// text against `rev`.
+/// text against `rev`. Through `git blame`, once per commit and file (`git::blame::Blames`).
 pub fn get_blame(
     state: &AppState,
     repo_id: &str,
@@ -107,15 +109,40 @@ pub fn get_blame(
     let Some(commit) = commit else {
         return Ok(Blame::default());
     };
-    let started = std::time::Instant::now();
-    let found = blame::blame(folder, &commit, path, content)?;
-    log::info!(
-        "blame {path} at {}: {:.1} ms · {} hunks",
-        &commit[..7],
-        started.elapsed().as_secs_f64() * 1000.0,
-        found.hunks.len()
-    );
-    Ok(found)
+    let Some(git) = state.blames.git(find_git) else {
+        return Ok(Blame::default());
+    };
+    let committed = state.blames.get(&git, folder, &commit, path);
+    match content {
+        None => Ok((*committed).clone()),
+        Some(text) => blame::onto_content(folder, &commit, path, &committed, text),
+    }
+}
+
+/// The user's git, as their login shell finds it. Not `/usr/bin/git` without the Command Line
+/// Tools: that one only opens their install dialog.
+fn find_git() -> Option<PathBuf> {
+    let found = run::probe(
+        "command -v git; xcode-select -p; true",
+        &[],
+        Duration::from_secs(15),
+    )
+    .unwrap_or_default();
+    let paths: Vec<&str> = found
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with('/'))
+        .collect();
+    let git = paths.iter().find(|p| p.ends_with("/git")).copied();
+    let tools = paths.iter().any(|p| !p.ends_with("/git"));
+    let git = git
+        .filter(|g| *g != "/usr/bin/git" || tools)
+        .map(PathBuf::from);
+    match &git {
+        Some(g) => log::info!("blame: git at {}", g.display()),
+        None => log::warn!("blame: no git found; blame is off"),
+    }
+    git
 }
 
 /// The file of a `path:<file>` query (the whole rest of it, spaces included).
