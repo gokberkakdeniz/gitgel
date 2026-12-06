@@ -826,6 +826,7 @@ it was done within a topic.
 - [x] Perf repositories: `scripts/make-perf.mjs` builds the slow scans of
   `docs/SCAN-PERFORMANCE.md` (frontend with 543k commits, 1454 branches, 19 worktrees, 40
   stashes) in `~/gitgel-perf`, with `open`, `scans`, `fetch` and `churn` — 2026-12-06
+- [x] `make-perf.mjs`: frontend gets a merged worktree branch and one stopped in a merge with a conflict, for the state pills (`states <preset>` adds them) — 2026-12-06
 
 ---
 

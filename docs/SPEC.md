@@ -2521,7 +2521,8 @@ Icons (copy into `src/components/icons.tsx`): sidebar toggle `Sidebar.dc.html:27
   second machine's. Like the demo, the config sits in the preset's own home; `open <preset>`
   starts the app on it, `scans <preset>` prints its scan lines, `fetch <preset>` moves
   `origin/main` and `churn <preset>` writes and deletes 8000 untracked files in a worktree.
-  `PERF_FILES` sets the tracked file count (30000).
+  Frontend also has a merged worktree branch and one stopped in a merge with a conflict
+  (`states <preset>` adds them to an older one). `PERF_FILES` sets the tracked file count (30000).
 - **Performance targets:** first scan < 3 s; a file change reaches the screen in < 1 s (300 ms
   debounce included); a full rescan with nothing changed < 300 ms; switching files in Review is
   instant; an event storm (hundreds of files) is merged into a few jobs without freezing the UI.

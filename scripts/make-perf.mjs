@@ -17,6 +17,9 @@
 //   node scripts/make-perf.mjs fetch <preset> move origin/main in frontend (a fetch from outside)
 //   node scripts/make-perf.mjs churn <preset> write and delete thousands of untracked files in
 //                                             one frontend worktree (a build or install mid-scan)
+//   node scripts/make-perf.mjs states <preset> add the state rows to frontend if missing (part
+//                                             of a new preset): a merged worktree branch and
+//                                             one stopped in a merge with a conflict
 //
 // PERF_FILES overrides the tracked file count of frontend (default 30000).
 import { spawnSync } from 'node:child_process';
@@ -540,6 +543,35 @@ function dirty(wt, spec, r, buildOutput) {
   }
 }
 
+// Rows with state pills, each in a worktree of its own so they stay active: a branch merged
+// into main ("Merged") and one stopped in a merge with a conflict ("merging", "1 conflict").
+function states(dir, code) {
+  const wtRoot = path.join(code, 'frontend-wt');
+  const merged = path.join(wtRoot, 'feature-FE-9001-merged-banner');
+  if (!fs.existsSync(merged)) {
+    git(dir, ['worktree', 'add', '-q', '-b', 'feature/FE-9001-merged-banner', merged, 'main~3']);
+    git(merged, ['status', '--porcelain']);
+  }
+  const conflict = path.join(wtRoot, 'bugfix-FE-9002-conflict');
+  if (!fs.existsSync(conflict)) {
+    git(dir, ['worktree', 'add', '-q', '-b', 'bugfix/FE-9002-conflict', conflict, 'main~10']);
+    const file = 'packages/pkg-00/src/conflict.ts';
+    const write = (text, msg) => {
+      fs.mkdirSync(path.join(conflict, path.dirname(file)), { recursive: true });
+      fs.writeFileSync(path.join(conflict, file), `export const side = '${text}';\n`);
+      git(conflict, ['add', file]);
+      git(conflict, ['commit', '-q', '-m', msg]);
+    };
+    write('theirs', 'fix: theirs');
+    git(conflict, ['branch', 'bugfix/FE-9003-conflict-theirs', 'HEAD']);
+    git(conflict, ['reset', '-q', '--hard', 'HEAD~1']);
+    write('ours', 'fix: ours');
+    // Exits 1 on the conflict, which is the point.
+    spawnSync('git', ['merge', '-q', 'bugfix/FE-9003-conflict-theirs'], { cwd: conflict, env: GIT_ENV });
+  }
+  console.log('frontend: merged and conflicted worktrees ready');
+}
+
 function make(preset) {
   const specs = PRESETS[preset];
   const base = path.join(ROOT, preset);
@@ -575,6 +607,7 @@ function make(preset) {
     // Index stat data as after the user's own `git status` (a fresh checkout's is racy).
     spawnSync('sleep', ['1.2']);
     for (const wt of wts) git(wt, ['status', '--porcelain']);
+    if (spec.name === 'frontend') states(dir, code);
     repos.push({ id: `r_perf${spec.name}`, path: dir });
     console.log(`${spec.name}: done in ${Math.round((Date.now() - t0) / 1000)} s`);
   }
@@ -650,6 +683,11 @@ switch (cmd) {
     console.log('done');
     break;
   }
+  case 'states': {
+    const code = path.join(requirePreset(arg), 'code');
+    states(path.join(code, 'frontend'), code);
+    break;
+  }
   default:
-    die('usage: make-perf.mjs large|small | open|scans|fetch|churn <preset>');
+    die('usage: make-perf.mjs large|small | open|scans|fetch|churn|states <preset>');
 }
