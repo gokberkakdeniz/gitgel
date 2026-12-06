@@ -137,6 +137,7 @@
   "branches.gitErr": "Git Error",
   "branches.conflictCount": ".input {$n :string} .match $n 1 {{1 conflict}} * {{ {$d} conflicts}}",
   "branches.stashDeleted": "{$branch} · deleted",
+  "branches.counting": "Counting…",
   "branches.fileCount": ".input {$n :string} .match $n 1 {{1 file}} * {{ {$d} files}}",
   "branches.backToBranches": "Back to Branches",
   "branches.aheadNone": "— ahead",

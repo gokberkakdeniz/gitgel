@@ -1,3 +1,4 @@
+import { PendingDot } from './PendingDot';
 import { useState, type ComponentProps, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { DragHandle } from '../scripts/DragHandle';
 import { Button, type ButtonVariant } from './Button';
@@ -38,7 +39,8 @@ export type ListAction =
   | { kind: 'element'; element: ReactNode };
 
 /** A part of the mono meta line under the title; `·` goes between parts. */
-export type ListSubPart = { pill: string; tone?: PillTone } | { text: string };
+/** `pending`: a value still being counted (a pulsing dot). */
+export type ListSubPart = { pill: string; tone?: PillTone } | { text: string } | { pending: true };
 
 export interface ListRowProps {
   /** A drag grip before the lead (a list the user reorders): the handle's props (`useReorder`). */
@@ -269,6 +271,8 @@ export function ListRow({
                 <Pill key={i} tone={part.tone ?? 'neutral'} size="sm" mono>
                   {part.pill}
                 </Pill>
+              ) : 'pending' in part ? (
+                <PendingDot key={i} />
               ) : (
                 <span key={i}>{part.text}</span>
               ),

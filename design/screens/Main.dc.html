@@ -13,6 +13,7 @@
 body{margin:0;font-family:'Instrument Sans',-apple-system,sans-serif;background:#141311;color:#d8d4cc}
 a{color:var(--accent-text,#7fb3c4);text-decoration:none}a:hover{color:var(--accent-hover,#a3cad6)}
 button,input{font-family:inherit}
+@keyframes gg-pulse{from{opacity:.35}to{opacity:1}}
 .theme-dark{--bg-sidebar:#0e0d0c;--bg-main:#141311;--bg-sunken:#1a1917;--bg-band:#1c1b18;--bg-elevated:#211f1c;--bg-track:#211f1c;--bg-hover:#2a2825;--bg-sidebar-active:#24221f;--bg-pressed:#383631;--border:#302e2a;--border-row:#262420;--border-strong:#383631;--text-strong:#faf9f5;--text-code:#e0ddd6;--text-body:#d8d4cc;--text-muted:#a09d96;--text-faint:#75726b;--text-disabled:#5c5a55;--icon-disabled:#4a4843;--accent:#4f8fa3;--accent-text:#7fb3c4;--accent-hover:#a3cad6;--on-accent:#141311;--success:#8fcf9c;--warning:#e8c071;--danger:#ee9a90;--kind-r:#93b8ee;--kind-u:#c5b2f2;--accent-rgb:79,143,163;--success-rgb:93,184,114;--warning-rgb:212,160,23;--danger-rgb:198,69,69;--kind-r-rgb:90,140,220;--kind-u-rgb:160,130,230;--shadow:rgba(0,0,0,0.45);--scrim:rgba(0,0,0,0.5)}
 .theme-light{--bg-sidebar:#f1efea;--bg-main:#fbfaf7;--bg-sunken:#f4f2ee;--bg-band:#eeebe5;--bg-elevated:#ffffff;--bg-track:#e9e6e0;--bg-hover:#ebe8e1;--bg-sidebar-active:#e4e0d8;--bg-pressed:#ffffff;--border:#e2ded6;--border-row:#ebe8e2;--border-strong:#d5d0c7;--text-strong:#1d1c19;--text-code:#2b2925;--text-body:#3b3934;--text-muted:#6e6a62;--text-faint:#99958c;--text-disabled:#b7b2a9;--icon-disabled:#cbc6bd;--accent:#3a7b8f;--accent-text:#2c6a7d;--accent-hover:#1f5566;--on-accent:#ffffff;--success:#2e7a45;--warning:#8a6212;--danger:#b3463b;--kind-r:#2f63a8;--kind-u:#6a4fb5;--accent-rgb:58,123,143;--success-rgb:46,140,78;--warning-rgb:196,146,20;--danger-rgb:200,72,60;--kind-r-rgb:60,110,200;--kind-u-rgb:140,100,220;--shadow:rgba(40,32,20,0.14);--scrim:rgba(30,26,20,0.28)}
 </style>
@@ -50,7 +51,7 @@ button,input{font-family:inherit}
 <span style="height: 15px; display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-muted); white-space: nowrap">
 <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis">base {{row.base}}</span>
 <span style="flex-shrink: 0; color: var(--text-faint)">·</span>
-<span title="{{row.afuTitle}}" style="flex-shrink: 0"><span>{{row.a}}</span><span style="color: var(--text-faint)"> / </span><span>{{row.f}}</span><span style="color: var(--text-faint)"> / </span><span style="{{row.uStyle}}">{{row.u}}</span></span>
+<span title="{{row.afuTitle}}" style="flex-shrink: 0"><span style="{{row.aDot}}"></span><span>{{row.a}}</span><span style="color: var(--text-faint)"> / </span><span style="{{row.fDot}}"></span><span>{{row.f}}</span><span style="color: var(--text-faint)"> / </span><span style="{{row.uDot}}"></span><span style="{{row.uStyle}}">{{row.u}}</span></span>
 <span style="flex-shrink: 0; color: var(--text-faint)">·</span>
 <span style="flex-shrink: 0">{{row.age}}</span>
 <sc-if value="{{row.hasState}}" hint-placeholder-val="{{false}}">
@@ -189,12 +190,16 @@ Drop folders to add repositories
 </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;popover&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;pick&quot;,&quot;new&quot;],&quot;default&quot;:&quot;pick&quot;},&quot;added&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;empty&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;sheet&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;select&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;dropping&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;repoHover&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;newBranch&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;bandMenu&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;projMenu&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;rowMenu&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;worktree&quot;,&quot;notCheckedOut&quot;,&quot;terminalMissing&quot;],&quot;default&quot;:&quot;none&quot;},&quot;scripts&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;scriptRun&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;running&quot;,&quot;success&quot;,&quot;failed&quot;],&quot;default&quot;:&quot;none&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;all&quot;,&quot;unassigned&quot;],&quot;default&quot;:&quot;all&quot;},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;dark&quot;,&quot;light&quot;],&quot;default&quot;:&quot;dark&quot;},&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;popover&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;pick&quot;,&quot;new&quot;],&quot;default&quot;:&quot;pick&quot;},&quot;added&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;empty&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;sheet&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;select&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;dropping&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;repoHover&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;newBranch&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;bandMenu&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;projMenu&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;rowMenu&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;worktree&quot;,&quot;notCheckedOut&quot;,&quot;terminalMissing&quot;],&quot;default&quot;:&quot;none&quot;},&quot;scripts&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;scriptRun&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;running&quot;,&quot;success&quot;,&quot;failed&quot;],&quot;default&quot;:&quot;none&quot;},&quot;scope&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;all&quot;,&quot;unassigned&quot;],&quot;default&quot;:&quot;all&quot;},&quot;counting&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;dark&quot;,&quot;light&quot;],&quot;default&quot;:&quot;dark&quot;},&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
 class Component extends DCLogic {
   renderVals() {
     var popover = this.props.popover ?? 'none';
     var added = !!this.props.added;
     var empty = !!this.props.empty;
+    // First phase of a full scan (T31.4): rows not counted yet show a pulsing faint dot for
+    // each of ahead / files / uncommitted (uncommitted only when checked out), and no state pill.
+    var counting = !!this.props.counting;
+    var dot = 'display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); vertical-align: middle; animation: gg-pulse 1.2s ease-in-out infinite alternate';
     // State pills (Pill, size sm) sit at the end of line 2.
     var states = {
       'merged into main': { label: 'Merged', tone: 'success' },
@@ -256,7 +261,8 @@ class Component extends DCLogic {
     var grid = 'display: grid; grid-template-columns: 16px minmax(0, 1fr) 104px 24px; column-gap: 8px; align-items: center; padding: 10px 26px 10px 28px; border-bottom: 1px solid var(--border-row); color: var(--text-body); ';
     var chip = 'justify-self: end; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: 8px; font-family: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; ';
     var mk = function (r) {
-      var dirty = r.dirty > 0;
+      var pending = !!r.pending;
+      var dirty = !pending && r.dirty > 0;
       var focus = r.focus && popover !== 'none';
       var hover = r.hover && popover === 'none' && !selectMode;
       var checked = selectMode && !!r.sel;
@@ -284,7 +290,7 @@ class Component extends DCLogic {
         menuOpen: menuOpen, menuHidden: !menuOpen && !hover,
         checkHidden: !showCheck,
         head: cut(r.branch)[0], tail: cut(r.branch)[1],
-        hasState: !!r.state,
+        hasState: !pending && !!r.state,
         state: r.state ? states[r.state].label : '',
         stateTone: r.state ? states[r.state].tone : 'neutral',
         stateTitle: r.state || '',
@@ -294,9 +300,10 @@ class Component extends DCLogic {
         wtTitle: r.wt ? 'Checked out in ' + r.wt : 'The branch is not checked out anywhere.',
         wtStyle: line + (r.wt ? 'color: var(--text-muted)' : 'color: var(--text-faint)'),
         // Diff: ahead (↓ behind the base when above 0), files, uncommitted ("—" when not checked out).
-        a: '↑' + r.ahead + (r.behind ? ' ↓' + r.behind : ''), f: String(r.files), u: r.wt ? String(r.dirty) : '—',
+        a: pending ? '' : '↑' + r.ahead + (r.behind ? ' ↓' + r.behind : ''), f: pending ? '' : String(r.files), u: pending && r.wt ? '' : r.wt ? String(r.dirty) : '—',
+        aDot: pending ? dot : 'display: none', fDot: pending ? dot : 'display: none', uDot: pending && r.wt ? dot : 'display: none',
         uStyle: dirty ? 'font-weight: 500; color: var(--accent-text)' : 'color: var(--text-faint)',
-        afuTitle: r.ahead + ' ahead · ' + (r.behind ? r.behind + ' behind · ' : '') + r.files + ' files · ' + (r.wt ? r.dirty + ' uncommitted' : 'not checked out'),
+        afuTitle: pending ? 'Counting…' : r.ahead + ' ahead · ' + (r.behind ? r.behind + ' behind · ' : '') + r.files + ' files · ' + (r.wt ? r.dirty + ' uncommitted' : 'not checked out'),
         rowStyle: grid + ((focus || open || menuOpen) ? 'background: var(--bg-elevated)' : checked ? 'background: rgba(var(--accent-rgb), 0.10)' : hover ? 'background: var(--bg-sunken)' : '')
       });
     };
@@ -317,6 +324,7 @@ class Component extends DCLogic {
         { branch: 'button-tokens', base: 'main', wt: null, ahead: 0, files: 0, dirty: 0, age: '5d', state: 'merged into main' }
       ]}
     ];
+    if (counting) repos[1].rows.forEach(function (r) { r.pending = true; });
     var sidebarProjects = popover !== 'none'
       ? [{ name: 'Rate limiting rollout', count: '2' }]
       : added

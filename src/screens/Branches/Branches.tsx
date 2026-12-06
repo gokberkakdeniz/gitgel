@@ -5,6 +5,7 @@ import { Button } from '../../components/Button';
 import { Checkbox } from '../../components/Checkbox';
 import { IconButton } from '../../components/IconButton';
 import { List, type ListSubPart } from '../../components/List';
+import { PendingDot } from '../../components/PendingDot';
 import {
   BranchLargeIcon,
   ChevronDownIcon,
@@ -751,7 +752,8 @@ function stashSub(st: StashInfo): ListSubPart[] {
       : { pill: t('branches.stashDeleted', { branch: st.branch }), tone: 'outline' }
     : { pill: t('branches.detachedHead'), tone: 'outline' };
   const parts: ListSubPart[] = [branch];
-  if (st.files !== null) parts.push({ text: t('branches.fileCount', { ...cnt(st.files) }) });
+  if (st.pending) parts.push({ pending: true });
+  else if (st.files !== null) parts.push({ text: t('branches.fileCount', { ...cnt(st.files) }) });
   parts.push({ text: ageText(st.createdAt) });
   return parts;
 }
@@ -838,12 +840,17 @@ function Row({
         <span className={styles.subLine}>
           {e.base && <span className={styles.base}>{t('branches.baseName', { base: e.base })}</span>}
           {e.base && <span className={styles.sep}>·</span>}
-          <span title={counts.title}>
-            {counts.a}
+          {/* While counting (first phase of a full scan), a dot for each part not known yet. */}
+          <span title={e.pending ? undefined : counts.title}>
+            {e.pending && e.ahead === null ? <PendingDot /> : counts.a}
             <span className={styles.sep}> / </span>
-            {counts.f}
+            {e.pending && e.files === null ? <PendingDot /> : counts.f}
             <span className={styles.sep}> / </span>
-            <span className={e.uncommitted ? styles.dirty : styles.sep}>{counts.u}</span>
+            {e.pending && e.worktreePath && e.uncommitted === null ? (
+              <PendingDot />
+            ) : (
+              <span className={e.uncommitted ? styles.dirty : styles.sep}>{counts.u}</span>
+            )}
           </span>
           <span className={styles.sep}>·</span>
           <span
@@ -857,9 +864,9 @@ function Row({
           >
             {e.changedAt ? ageText(e.changedAt) : e.lastCommitAt ? ageText(e.lastCommitAt) : '—'}
           </span>
-          <StateCell entry={e} onBase={(rect) => onPopover('base', rect)} />
+          {!e.pending && <StateCell entry={e} onBase={(rect) => onPopover('base', rect)} />}
           {e.operation && <OperationPill op={e.operation} />}
-          {e.conflicts > 0 && (
+          {!e.pending && e.conflicts > 0 && (
             <Pill tone="danger" size="sm" title={conflictsTooltip(e)}>
               {t('branches.conflictCount', { ...cnt(e.conflicts) })}
             </Pill>

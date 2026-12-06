@@ -719,7 +719,7 @@ Every active branch, whether or not it is in a project, and each repo's base bra
          checked out` instead of the uncommitted part). While the entry is `pending`, each of
          the three not yet known (uncommitted only when checked out) is a 6px `text.faint` dot
          that pulses (opacity 0.35–1, 1.2 s; still under reduced motion) in its place, tooltip
-         "Counting…"; no state or conflicts pill until then (planned, T31.4).
+         "Counting…"; no state or conflicts pill until then.
        - Age: the tip commit's age, or, when the branch has uncommitted changes (staged,
          unstaged or untracked) edited after it, the newest modification time of those files
          (tooltip "Last change to uncommitted files").

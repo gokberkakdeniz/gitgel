@@ -177,6 +177,7 @@
   "branches.gitErr": "Git Hatası",
   "branches.conflictCount": "{$d} çakışma",
   "branches.stashDeleted": "{$branch} · silinmiş",
+  "branches.counting": "Sayılıyor…",
   "branches.fileCount": "{$d} dosya",
   "branches.backToBranches": "Dallar'a Dön",
   "branches.aheadNone": "— önde",

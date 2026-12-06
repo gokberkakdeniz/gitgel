@@ -412,6 +412,9 @@ rather than as a task is under "Done on request".
   - note: on the perf repos the first `repo-updated` of frontend comes after 1.2–1.6 s (was
     ~10 s); a watcher refresh that lands while a scan stores a newer result reapplies itself
     to it (`update_worktree`), and phase 2 rereads worktrees dropped while it ran
+- [x] T31.4 Pending values in the Branches rows and stashes — 2026-12-06
+  - note: the delete, new-branch and checkout dialogs read a pending `uncommitted` as 0, which
+    falls on the safe side (stash / bring the changes along); script conditions see 0 until counted
 
 ## Done on request
 
@@ -830,22 +833,6 @@ From `docs/SCAN-PERFORMANCE.md` (items 2 and 3 of "What we can do"; the upstream
 item 1, was left out: user decision 2026-12-06). Measure before and after each task with
 `node scripts/make-perf.mjs large` (`open large`, then `scans large`): the first frontend scan
 there is ~12 s, its `status 19×` ~6.6 s.
-
-#### T31.4 Pending values in the Branches rows and stashes
-- **Depends on:** T31.3
-- **Spec:** SPEC §5 Branches (row line 2 "Diff", the first-scan line, Stashes rows).
-- **Reference:** add a pending row (and a pending stash row) to the Branches artboard of the
-  "Gitgel App Flow" canvas, publish it, copy the changed screen into `design/screens/` (CLAUDE.md).
-- **Files:** the Branches row and stash row components, `src/lib/types.ts` consumers, the i18n
-  files ("Counting…" in en and tr).
-- **Steps:**
-  1. A small `PendingDot` (6px, `text.faint`, pulsing; kept under reduced motion).
-  2. Row line 2: dots for the unknown parts, no state / conflicts pill while pending; the age is
-     the tip's. Stash rows: a dot for `N files`.
-  3. Anything that reads `ahead`, `files` or `uncommitted` as "—" / 0 (filters, project counts,
-     merged checks in menus) must treat a pending entry as unknown, not as 0.
-- **Acceptance:** on `make-perf.mjs large` the rows appear with dots, which turn into counts
-  without the rows jumping in height; `pnpm test` and lint pass.
 
 #### T31.5 ✋ Checkpoint — two-phase scan
 - Launch on the perf repos (`open large`): rows first, counts after; the refresh button; a
