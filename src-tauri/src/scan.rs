@@ -1236,7 +1236,11 @@ pub fn scan_all(state: &AppState) -> ScanResult {
         }
         drop(tx);
         for (i, result) in rx {
-            store(state, &result, UpdateReason::Rescan, None, false);
+            // A repo's folders are watched as soon as its layout is known (its first phase), so a
+            // change made while the second phase runs still reaches the screen.
+            if store(state, &result, UpdateReason::Rescan, None, false) {
+                crate::watch::sync_watches(state);
+            }
             results[i] = Some(result);
         }
     });

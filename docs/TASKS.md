@@ -775,6 +775,7 @@ it was done within a topic.
 - [x] Scans of a repository with many branches no longer spend seconds finding upstreams (frontend's 1412 branches: ~12.5 s → ~10 ms per scan, so new commits show up at once): `refs::upstreams` reads the config and each remote once instead of libgit2's `upstream()` per branch — 2026-10-20
 - [x] A review opened while a full scan's second phase runs no longer waits for it: a scan reads through repositories of its own instead of locking the pooled ones (the first phase keeps the pool) — 2026-12-06
 - [x] A review opened while a branch's uncommitted count is still pending reads its uncommitted files at once instead of waiting for the count — 2026-12-06
+- [x] A file changed while a full scan's second phase runs reaches the screen at once: a repo's folders are watched from its first phase instead of after the whole scan — 2026-12-06
 
 ### Releases and updates
 - [x] `pnpm release`: build, zip and upload to GitHub releases; ad-hoc signing so

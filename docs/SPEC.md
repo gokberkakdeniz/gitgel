@@ -2394,7 +2394,8 @@ caches below cannot answer everything:
    a command (opening a review, …) never waits seconds for the pooled repository's lock.
 
 With nothing missing after phase 1 it is the only one (`pending: false`), so a scan with warm
-caches still emits once. Watcher rescans (`Refs`, `Worktree`) keep one phase. A change the
+caches still emits once. Watcher rescans (`Refs`, `Worktree`) keep one phase. A repo's folders
+are watched as soon as its first phase is stored, not after the whole scan. A change the
 watcher reports while phase 2 runs must still reach the screen: phase 2 must not store a count
 read before that change over the one the watcher job stored.
 
