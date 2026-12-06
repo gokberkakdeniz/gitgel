@@ -397,6 +397,7 @@ rather than as a task is under "Done on request".
     the active list; squash only for active ones), so an old squash-merged branch shows only when
     it is also "gone". The run is refused, not trimmed, when a listed branch changed, so the toast
     count is exact.
+- [x] T29.3 ✋ Checkpoint — repo band menu — 2026-12-06
 
 ### Phase 30 — Blame through git
 - [x] T30.1 Blame from `git blame`, cached, one at a time — 2026-12-06
@@ -810,9 +811,4 @@ it was done within a topic.
 
 ## Open
 
-### Phase 29 — Repo band menu
-
-#### T29.3 ✋ Checkpoint — repo band menu
-- **Depends on:** T29.2
-- **Steps:** run the app; show the band menu and the orphan modal on a repo with gone and merged
-  branches (and the large one, for speed).
+No open tasks.
