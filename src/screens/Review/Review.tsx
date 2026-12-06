@@ -483,7 +483,9 @@ export function BranchView({ repoId, rev, backLabel, lastKnown, project }: Props
   const tip = data?.tip ?? null;
 
   // Uncommitted: a checked-out branch with changes in its working tree, never while searching.
-  const wip = !search && !!entry?.worktreePath && (entry.uncommitted ?? 0) > 0;
+  // While the scan has not counted them yet (`pending`), the files are read here to find out.
+  const dirtyOrUnknown =
+    !!entry?.worktreePath && ((entry.uncommitted ?? 0) > 0 || (entry.pending && entry.uncommitted === null));
   const { data: wipReview } = useInvoke(
     () =>
       getReview({
@@ -495,9 +497,10 @@ export function BranchView({ repoId, rev, backLabel, lastKnown, project }: Props
       }),
     [repoId, entry?.key],
     // Also while searching: the Stash button needs the files.
-    { repoIds: [repoId], enabled: !!entry?.worktreePath && (entry.uncommitted ?? 0) > 0 },
+    { repoIds: [repoId], enabled: dirtyOrUnknown },
   );
   const wipFiles = wipReview?.groups[0]?.files.uncommitted ?? [];
+  const wip = !search && dirtyOrUnknown && ((entry?.uncommitted ?? 0) > 0 || wipFiles.length > 0);
 
   // Commit (W1a): Uncommitted's files in Staged (HEAD ↔ index) and Unstaged (index ↔ working
   // tree), git's index as it is; + / − stage and unstage at once (stage.ts), and the commit takes
