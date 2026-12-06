@@ -781,8 +781,7 @@ Every active branch, whether or not it is in a project, and each repo's base bra
   (case-insensitive), so a repo keeps its place while scans come in; rows newest first (by the
   age shown).
 - While the first scan runs: muted "Scanning repositories…" (the list fills in repo by repo;
-  a repo's rows can come before their counts, which show pulsing dots until then; planned,
-  T31.4).
+  a repo's rows can come before their counts, which show pulsing dots until then).
   With repos but no rows: serif 22px "No active branches" and "Branches checked out in a worktree
   or committed in the last D days show up here."
 - Esc clears the selection, otherwise the filter.
@@ -2856,8 +2855,7 @@ actions (§0, "Writing stashes" below). Canvas flow P (P1, P5) and the Review pa
   `gitgel.branches.collapsedStashes`; while filtering open, collapsed as the bands are), padding 8px 16px 14px 52px (8px at the bottom
   while collapsed, as at the top), bottom border `border.row`. Rows: lead `package` icon, prefix `stash@{n}`, the message; sub line: the branch
   as an `accent` sm Pill (`<branch> · deleted` as `outline`; `detached HEAD` as `outline`),
-  `N files` (a pulsing dot as in the Branches rows while the stash is `pending`; planned,
-  T31.4), the age. The text filter applies (message, branch, repo name). Clicking a row opens
+  `N files` (a pulsing dot as in the Branches rows while the stash is `pending`), the age. The text filter applies (message, branch, repo name). Clicking a row opens
   the stash review (P3) on it; the ⋮ button ("Stash options") opens a 280px menu: "Review
   changes ↵", "Apply to", "Pop to" (no second line; a chevron on the right), divider,
   danger "Drop…" (`⌫`). Apply to and Pop to open the worktree picker (P5) beside the item on
