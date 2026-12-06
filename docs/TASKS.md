@@ -403,6 +403,11 @@ rather than as a task is under "Done on request".
 - [x] T30.1 Blame from `git blame`, cached, one at a time — 2026-12-06
 - [x] T30.2 ✋ Checkpoint — blame through git — 2026-12-06
 
+### Phase 31 — Faster first scan
+- [x] T31.1 Worktrees of a repo read in parallel — 2026-12-06
+  - note: 3 at a time, not 4: libgit2 reads packs behind one process-wide lock, so on the perf
+    repos status went from 6.7–7.0 s to 4.2–4.3 s (2 or 3 threads best, 6 as slow as 1)
+
 ## Done on request
 
 Work asked for in chat rather than as a task, one line each, grouped by topic and in the order
@@ -820,26 +825,6 @@ From `docs/SCAN-PERFORMANCE.md` (items 2 and 3 of "What we can do"; the upstream
 item 1, was left out: user decision 2026-12-06). Measure before and after each task with
 `node scripts/make-perf.mjs large` (`open large`, then `scans large`): the first frontend scan
 there is ~12 s, its `status 19×` ~6.6 s.
-
-#### T31.1 Worktrees of a repo read in parallel
-- **Depends on:** –
-- **Why:** a cold start reads the 19 worktrees of one repo one after the other (~32 s in the
-  user's log, 6.6 s on the perf repos); user request 2026-12-06.
-- **Spec:** SPEC §2 "Performance", §10 "Caches" (working-tree state).
-- **Files:** `src-tauri/src/scan.rs`, maybe `src-tauri/src/timing.rs`.
-- **Steps:**
-  1. In `fill`, after the worktree list and before the branch loop, read the working-tree state
-     (`cached_uncommitted`) of every worktree that has a HEAD and no cached state, up to 4 at a
-     time (`std::thread::scope`): linked worktrees each through their own pooled repository
-     (`ctx.pool.get`), the main worktree on the scan's thread with the repository it already
-     holds (never lock it from another thread). `summarize` then finds them in the cache.
-  2. Keep the lock order (main repo, then worktree) and never hold the cache lock while git2
-     works.
-  3. Timings: log the parallel step as `status N× <wall ms>` so the line stays comparable.
-  4. A test: a repo with three worktrees with changes; the scan's entries carry the same
-     uncommitted counts as before.
-- **Acceptance:** same scan results; on `make-perf.mjs large` the first frontend scan's status
-  takes about a quarter of before; memory peak noted in the checkpoint.
 
 #### T31.2 ✋ Checkpoint — parallel worktree reads
 - Show the before / after scan lines on the perf repos (first scan and the refresh button).

@@ -162,7 +162,7 @@ configurable refresh.
 | Git access | **git2** (libgit2 bindings), `vendored-libgit2` (static, no system libgit2 or OpenSSL), default features (ssh/https) off, for every read. Writes are git actions (§0): the user's `git` through their login shell, as scripts run. Reading never needs git (only Blame shows nothing without it), so the app works on a Mac without it; there is no "git not found" screen: a git action then fails and its toast shows the shell's message. |
 | Repository objects | One `git2::Repository` per repo or worktree path, kept in a pool, never reopened per request. `Repository` is not `Sync`, so each sits in its own `Mutex`. |
 | Refresh | **File watching** (`notify-debouncer-full`, FSEvents, 300 ms debounce). **No polling, no timers.** An event recomputes only the affected repo or worktree; the backend pushes the result to the frontend as an event. A full rescan runs when the window gains focus and on the refresh button (which also rereads every working tree). Refresh is not configurable and no UI text mentions it. Details in §10. |
-| Performance | Results are cached so that a branch whose tip and base did not move is never recomputed, and a working tree is reread only after the watcher reports a change in it (§10 "Caches"). A full scan runs repos in parallel and emits each repo as soon as it is done, only if its result changed. A repo's worktrees are read in parallel too (planned, T31.1), and a full scan with work left after the caches emits each repo twice, so rows show up before their counts (§10 "Two-phase full scan", planned, T31.3). Every scan, review, file read and watch round logs one line with its step timings (`src-tauri/src/timing.rs`). |
+| Performance | Results are cached so that a branch whose tip and base did not move is never recomputed, and a working tree is reread only after the watcher reports a change in it (§10 "Caches"). A full scan runs repos in parallel and emits each repo as soon as it is done, only if its result changed. A repo's worktrees are read in parallel too, and a full scan with work left after the caches emits each repo twice, so rows show up before their counts (§10 "Two-phase full scan", planned, T31.3). Every scan, review, file read and watch round logs one line with its step timings (`src-tauri/src/timing.rs`). |
 | Base | Stored per branch: `branchBases["<repoId>:<branch>"]`. |
 | Deleted branches | Entries keep `lastKnownTip` (SHA + when it was last seen), so a deleted branch can still show its last diff while the commit exists. |
 | Review | One screen for a whole project, files grouped per entry, one mode toggle. Single-branch review is the same screen with one group. |
@@ -2386,7 +2386,7 @@ caches below cannot answer everything:
    branch outside a worktree whose stats are not cached goes to `others` (it is only active when
    ahead of its base, §1); the active entries are sorted by their tip's time. Emitted at once as
    `repo-updated` with `pending: true`.
-2. **Fill:** the same scan with nothing skipped (the worktrees in parallel, T31.1); it fills the
+2. **Fill:** the same scan with nothing skipped (the worktrees in parallel); it fills the
    caches, so it reuses what phase 1 found. Emitted again, `pending: false`.
 
 With nothing missing after phase 1 it is the only one (`pending: false`), so a scan with warm
@@ -2406,8 +2406,8 @@ read before that change over the one the watcher job stored.
   time-ordered history walk instead of an ancestry check per branch (it reads a commit's date
   for the stop condition only every 1024 commits: each read keeps the whole commit in libgit2's
   object cache); when the base moves forward only its new commits are walked.
-- **Working-tree state** per worktree folder (a scan reads a repo's missing ones up to 4 at a
-  time; planned, T31.1), valid while its HEAD is unchanged and the watcher reports nothing in it: uncommitted count, the HEAD ↔ working tree list, and the merge-base ↔
+- **Working-tree state** per worktree folder (a scan reads a repo's missing ones up to 3 at a
+  time), valid while its HEAD is unchanged and the watcher reports nothing in it: uncommitted count, the HEAD ↔ working tree list, and the merge-base ↔
   working tree list per merge-base (computed only on the paths the committed and uncommitted
   lists touch). The refresh button clears it; window focus does not.
 - **Commit changes** per `(repo, sha)`, kept until the repo is removed (commits never change).

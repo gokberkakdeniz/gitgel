@@ -33,15 +33,20 @@ impl Timings {
 
     /// Adds a duration to `label`; repeated labels are summed and counted.
     pub fn add(&mut self, label: &'static str, d: Duration) {
+        self.add_n(label, d, 1);
+    }
+
+    /// Adds `n` items that took `d` together (run in parallel: `d` is the wall time).
+    pub fn add_n(&mut self, label: &'static str, d: Duration, n: u32) {
         match self.steps.iter_mut().find(|s| s.label == label) {
             Some(s) => {
                 s.total += d;
-                s.count += 1;
+                s.count += n;
             }
             None => self.steps.push(Step {
                 label,
                 total: d,
-                count: 1,
+                count: n,
             }),
         }
     }

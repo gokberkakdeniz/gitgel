@@ -92,6 +92,14 @@ impl Cache {
         self.workdirs.get(path).filter(|w| w.head == head).cloned()
     }
 
+    /// Whether the uncommitted list of a worktree whose HEAD is still `head` is cached (without
+    /// copying it, unlike `workdir`).
+    pub fn has_uncommitted(&self, path: &std::path::Path, head: &str) -> bool {
+        self.workdirs
+            .get(path)
+            .is_some_and(|w| w.head == head && w.uncommitted.is_some())
+    }
+
     /// Updates a worktree's state for `head` (starting afresh if HEAD moved).
     pub fn update_workdir(
         &mut self,

@@ -202,6 +202,7 @@ fn fill(
     };
     let horizon = i64::from(config.settings.active_days) * 86_400;
     let mut live_tips = HashSet::new();
+    read_worktrees(&ctx, &wts);
 
     let branches = {
         let started = std::time::Instant::now();
@@ -587,12 +588,16 @@ struct WorktreeState {
 }
 
 fn worktree_state(ctx: &RepoCtx, worktree: &Path) -> Result<WorktreeState, AppError> {
-    let started = std::time::Instant::now();
     // The file list, not just the count: a review of this worktree then opens from the cache.
     // Keyed by the worktree's own HEAD, which a stopped rebase moves while the branch stays.
     let read = |wt_repo: &Repo| -> Result<WorktreeState, AppError> {
         let head = worktrees::head_sha(wt_repo)?.unwrap_or_default();
+        // Logged only when read here (`read_worktrees` logs the ones it read before).
+        let started = (!lock(ctx.cache).has_uncommitted(worktree, &head)).then(Instant::now);
         let list = cached_uncommitted(ctx.cache, wt_repo, worktree, &head)?;
+        if let Some(started) = started {
+            ctx.timings.borrow_mut().add("status", started.elapsed());
+        }
         Ok(WorktreeState {
             uncommitted: list.len() as u32,
             conflicts: list
@@ -614,8 +619,67 @@ fn worktree_state(ctx: &RepoCtx, worktree: &Path) -> Result<WorktreeState, AppEr
         let wt_repo = lock(&shared);
         read(&wt_repo)?
     };
-    ctx.timings.borrow_mut().add("status", started.elapsed());
     Ok(state)
+}
+
+/// How many worktrees of one repository are read at the same time. Each stats its whole working
+/// tree (that part runs in parallel) and reads its HEAD's trees from the pack, which libgit2
+/// serialises behind one process-wide lock (`pack_window_open`): on the perf repos (19 worktrees
+/// of 30k files) 1 thread takes 7.0 s, 2–3 take 4.3 s, 4 take 4.6–5.2 s and 6 take 6.2 s.
+const PARALLEL_WORKTREES: usize = 3;
+
+/// Reads the uncommitted list of every worktree that has none cached, up to
+/// `PARALLEL_WORKTREES` at a time, so `summarize` finds them in the cache (T31.1). The main
+/// worktree is read on this thread, with the repository the scan already holds; each linked one
+/// through its own pooled repository. A failure is left for `summarize`, which reads it again and
+/// reports it on the entry.
+fn read_worktrees(ctx: &RepoCtx, wts: &[worktrees::WorktreeInfo]) {
+    let missing: Vec<&worktrees::WorktreeInfo> = {
+        let cache = lock(ctx.cache);
+        wts.iter()
+            .filter(|w| !cache.has_uncommitted(&w.path, &w.head))
+            .collect()
+    };
+    if missing.is_empty() {
+        return;
+    }
+    let started = Instant::now();
+    type Wt<'w> = &'w worktrees::WorktreeInfo;
+    let (main, linked): (Vec<Wt>, Vec<Wt>) =
+        missing.into_iter().partition(|w| w.path == ctx.main_path);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let (pool, cache) = (ctx.pool, ctx.cache);
+    let read_linked = || loop {
+        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let Some(w) = linked.get(i) else { break };
+        let result = pool.get(&w.path).and_then(|shared| {
+            let wt_repo = lock(&shared);
+            cached_uncommitted(cache, &wt_repo, &w.path, &w.head)
+        });
+        if let Err(e) = result {
+            log::warn!("status of {}: {e}", w.path.display());
+        }
+    };
+    std::thread::scope(|s| {
+        let threads = linked
+            .len()
+            .min(PARALLEL_WORKTREES - usize::from(!main.is_empty()));
+        for _ in 0..threads {
+            s.spawn(read_linked);
+        }
+        for w in &main {
+            if let Err(e) = cached_uncommitted(cache, ctx.repo, &w.path, &w.head) {
+                log::warn!("status of {}: {e}", w.path.display());
+            }
+        }
+        // Then help with the linked ones.
+        read_linked();
+    });
+    ctx.timings.borrow_mut().add_n(
+        "status",
+        started.elapsed(),
+        (main.len() + linked.len()) as u32,
+    );
 }
 
 /// HEAD ↔ working tree file list of a worktree, cached like `uncommitted_count`.
@@ -1439,6 +1503,41 @@ mod tests {
         lock(&cache).put_committed("r_1", &tip, &base, stats);
         let second = scan_repo(&pool, &cache, &repo_cfg, &config, now).scan;
         assert_eq!(active(&second, "feature").files, Some(99));
+    }
+
+    #[test]
+    fn reads_many_worktrees_in_parallel_with_the_same_counts() {
+        let t = TestRepo::new();
+        let root = t.commit_on("main", &[("a.txt", Some(b"a\n"))], "init", 30);
+        t.checkout_main();
+        t.write_file(t.path(), "main-new.txt", b"m\n");
+        // More worktrees than threads, each with its own number of changes.
+        let mut expected = vec![("main".to_string(), 1)];
+        for i in 0..PARALLEL_WORKTREES + 3 {
+            let name = format!("wt{i}");
+            t.branch_from(&name, root);
+            t.commit_on(&name, &[("b.txt", Some(b"b\n"))], "b", 1);
+            let wt = t.add_worktree(&name, &name);
+            for f in 0..=i {
+                t.write_file(&wt, &format!("new-{f}.txt"), b"n\n");
+            }
+            expected.push((name, i as u32 + 1));
+        }
+        let (pool, cache, repo_cfg, config) = setup(&t);
+        let RepoResult { scan, .. } = scan_repo(
+            &pool,
+            &cache,
+            &repo_cfg,
+            &config,
+            chrono::Utc::now().timestamp(),
+        );
+        for (name, n) in &expected {
+            let e = active(&scan, name);
+            assert_eq!(e.uncommitted, Some(*n), "{name}");
+            let wt = PathBuf::from(e.worktree_path.as_deref().unwrap());
+            let head = e.head_sha.as_deref().unwrap();
+            assert!(lock(&cache).has_uncommitted(&wt, head), "{name} cached");
+        }
     }
 
     #[test]
