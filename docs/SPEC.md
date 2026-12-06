@@ -1006,9 +1006,8 @@ column hidden (`ReviewRail.dc.html`, tweak `list`).
   while the app runs (the last 64 files), so it runs once per commit and file. The text on screen is mapped
   onto that by a line diff (a changed or added line reads "Not committed yet"); editing or saving
   the file never runs it again. One runs at a time: a request for another file kills the one
-  running, and a second request for the same file waits for it. Past 60 s or 256 MB (the git
-  process's physical footprint) it is killed and that commit and file show no blame until the app
-  restarts. The user's git config cannot change it (`--ignore-revs-file ""`), and it never fetches
+  running, and a second request for the same file waits for it. Past 60 s it is killed and that
+  commit and file show no blame until the app restarts; its memory is not limited. The user's git config cannot change it (`--ignore-revs-file ""`), and it never fetches
   (`GIT_NO_LAZY_FETCH=1`).
 - **Jump between changes** (flow D4): counter "Change i of n" (`aria-live="polite"`, tabular
   numbers) and a ↑ ↓ pair. The current change has the 3px accent bar in both panes; jumping

@@ -10,9 +10,8 @@ pub fn footprint_mb() -> u64 {
     footprint_mb_of(std::process::id() as i32)
 }
 
-/// The physical footprint in MB of process `pid` (one of ours, e.g. a `git blame`); 0 if it
-/// cannot be read.
-pub fn footprint_mb_of(pid: i32) -> u64 {
+/// The physical footprint in MB of process `pid`; 0 if it cannot be read.
+fn footprint_mb_of(pid: i32) -> u64 {
     let mut info = std::mem::MaybeUninit::<libc::rusage_info_v2>::zeroed();
     // SAFETY: `info` is a valid, writable rusage_info_v2 for the V2 flavour.
     let rc = unsafe {

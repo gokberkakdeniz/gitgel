@@ -1,7 +1,7 @@
 //! Who last changed each line of a file (§5 "Blame"). Read through `git blame`, the one read
 //! that runs the git binary (SPEC §0): libgit2's blame of a long history takes minutes where
 //! git's takes well under a second. One runs at a time, its result is kept per repository,
-//! commit and file, and one past `TIME_LIMIT` or `MEMORY_LIMIT_MB` is killed.
+//! commit and file, and one past `TIME_LIMIT` is killed.
 
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsStr;
@@ -15,16 +15,13 @@ use std::time::{Duration, Instant};
 use git2::{DiffOptions, Patch, Repository, RepositoryOpenFlags};
 
 use crate::error::AppError;
-use crate::memory::footprint_mb_of;
 use crate::model::{Blame, BlameCommit, BlameHunk};
 
 /// A blame running longer is killed.
 pub const TIME_LIMIT: Duration = Duration::from_secs(60);
-/// A blame whose git process grows past this (physical footprint) is killed.
-pub const MEMORY_LIMIT_MB: u64 = 256;
 /// How many files' blames are kept.
 const KEPT: usize = 64;
-/// How often a running blame's time and memory are checked.
+/// How often a running blame's time is checked.
 const POLL: Duration = Duration::from_millis(200);
 
 /// Repository folder, commit, path.
@@ -50,7 +47,6 @@ struct Inner {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kill {
     Time,
-    Memory,
     /// Another file was asked for.
     Replaced,
 }
@@ -167,7 +163,6 @@ impl Blames {
             Outcome::Killed(why) => {
                 let reason = match why {
                     Kill::Time => format!("over {} s", TIME_LIMIT.as_secs()),
-                    Kill::Memory => format!("over {MEMORY_LIMIT_MB} MB"),
                     Kill::Replaced => "another file was asked for".to_string(),
                 };
                 log::warn!("blame {path} at {short}: killed after {ms:.1} ms ({reason})");
@@ -194,7 +189,7 @@ impl Blames {
     }
 }
 
-/// One `git blame`, watched for time and memory.
+/// One `git blame`, watched for time.
 fn run(git: &Path, repo: &Path, commit: &str, path: &str, job: &Arc<Job>) -> Outcome {
     // The one read through the git binary (SPEC §0): a fixed command, values as arguments.
     // `--ignore-revs-file ""` drops the user's `blame.ignoreRevsFile`; no lazy fetch in a
@@ -239,9 +234,6 @@ fn run(git: &Path, repo: &Path, commit: &str, path: &str, job: &Arc<Job>) -> Out
         }
         if started.elapsed() > TIME_LIMIT {
             return watched.kill(Kill::Time);
-        }
-        if footprint_mb_of(pid) > MEMORY_LIMIT_MB {
-            return watched.kill(Kill::Memory);
         }
     });
 

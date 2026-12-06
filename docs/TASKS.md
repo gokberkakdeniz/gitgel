@@ -520,6 +520,7 @@ it was done within a topic.
 - [x] Review's list column can be hidden (⌥⌘B, its edge dragged in): a 36px rail stays with a dot for Changes and each of the branch's own commits, their files in a popover on hover; remembered on this machine. The file bar shows the file's place among the row's files (3/13) before its path — 2026-11-23
 - [x] An outdated note shows in the diff (with Show Resolved) under the line it was written on, its card dimmed with an "outdated" pill and the lines it was written on; opening it from the Notes popover scrolls to it — 2026-11-24
 - [x] Blame of Uncommitted shows nothing when the file's blame failed or was killed, instead of "Not committed yet" on every line — 2026-12-06
+- [x] Blame's git process is no longer killed past 256 MB (a large file's blame needs more), only past 60 s — 2026-12-06
 
 ### Git actions
 - [x] Stashes after T19.4: the stash pane's Apply / Pop go straight to the worktree
