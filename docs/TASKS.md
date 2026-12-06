@@ -415,6 +415,10 @@ rather than as a task is under "Done on request".
 - [x] T31.4 Pending values in the Branches rows and stashes — 2026-12-06
   - note: the delete, new-branch and checkout dialogs read a pending `uncommitted` as 0, which
     falls on the safe side (stash / bring the changes along); script conditions see 0 until counted
+- [x] T31.5 ✋ Checkpoint — two-phase scan — 2026-12-06
+  - note: found at the checkpoint and fixed: a review opened during phase 2 waited for it (pooled
+    repository lock; the uncommitted files gated on the count) and the watcher started only after
+    the whole scan (see Done on request, Scanning)
 
 ## Done on request
 
@@ -833,13 +837,3 @@ it was done within a topic.
 
 ## Open
 
-### Phase 31 — Faster first scan
-
-From `docs/SCAN-PERFORMANCE.md` (items 2 and 3 of "What we can do"; the upstream config change,
-item 1, was left out: user decision 2026-12-06). Measure before and after each task with
-`node scripts/make-perf.mjs large` (`open large`, then `scans large`): the first frontend scan
-there is ~12 s, its `status 19×` ~6.6 s.
-
-#### T31.5 ✋ Checkpoint — two-phase scan
-- Launch on the perf repos (`open large`): rows first, counts after; the refresh button; a
-  file change in a worktree during phase 2 still shows.
