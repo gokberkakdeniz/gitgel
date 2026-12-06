@@ -24,6 +24,7 @@ const entry: EntrySummary = {
   changedAt: null,
   upstream: null,
   operation: null,
+  pending: false,
   state: 'ok',
   error: null,
 };

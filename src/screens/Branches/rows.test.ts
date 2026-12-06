@@ -25,6 +25,7 @@ function entry(repoId: string, branch: string | null, at: number, extra: Partial
     changedAt: null,
     upstream: null,
     operation: null,
+    pending: false,
     state: 'ok',
     error: null,
     ...extra,
@@ -44,6 +45,7 @@ function scan(id: string, active: EntrySummary[], status: RepoScan['status'] = '
     others: [],
     remotes: [],
     stashes: [],
+    pending: false,
   };
 }
 
@@ -249,6 +251,7 @@ describe('stashes under a band', () => {
     branchExists: true,
     base: 'b',
     files: 1,
+    pending: false,
     createdAt: 0,
   });
   const repo = {

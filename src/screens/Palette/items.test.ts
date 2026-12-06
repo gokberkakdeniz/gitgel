@@ -27,6 +27,7 @@ function entry(branch: string | null, extra: Partial<EntrySummary>): EntrySummar
     changedAt: null,
     upstream: null,
     operation: null,
+    pending: false,
     state: 'ok',
     error: null,
     ...extra,
@@ -53,6 +54,7 @@ const scan: RepoScan = {
   ],
   remotes: [],
   stashes: [],
+  pending: false,
 };
 
 const items = paletteItems([scan], new Set(['r_1:in-project']), 'Session auth', NOW);

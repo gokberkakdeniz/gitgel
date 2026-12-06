@@ -1,6 +1,6 @@
 //! Branch and worktree discovery, entry summaries and the stored scan result.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -57,6 +57,10 @@ struct RepoCtx<'a> {
     used_defaults: RefCell<HashSet<String>>,
     /// Step durations for the log.
     timings: RefCell<Timings>,
+    /// First phase of a two-phase full scan: take only what the caches hold (SPEC §10).
+    cache_only: bool,
+    /// Something was left out because of `cache_only`.
+    pending: Cell<bool>,
 }
 
 impl RepoCtx<'_> {
@@ -101,6 +105,18 @@ pub fn scan_repo(
     config: &Config,
     now: i64,
 ) -> RepoResult {
+    scan_repo_phase(pool, cache, repo_cfg, config, now, false)
+}
+
+/// `scan_repo`, or with `cache_only` its first phase (SPEC §10 "Two-phase full scan").
+fn scan_repo_phase(
+    pool: &RepoPool,
+    cache: &Mutex<Cache>,
+    repo_cfg: &RepoConfig,
+    config: &Config,
+    now: i64,
+    cache_only: bool,
+) -> RepoResult {
     let mut scan = RepoScan {
         repo: repo_cfg.clone(),
         name: repo_name(&repo_cfg.path),
@@ -113,6 +129,7 @@ pub fn scan_repo(
         others: Vec::new(),
         remotes: Vec::new(),
         stashes: Vec::new(),
+        pending: false,
         tags: 0,
     };
     let path = Path::new(&repo_cfg.path);
@@ -131,7 +148,9 @@ pub fn scan_repo(
         }
     };
     let repo = lock(&shared);
-    match fill(pool, cache, &repo, repo_cfg, config, now, &mut scan) {
+    match fill(
+        pool, cache, &repo, repo_cfg, config, now, cache_only, &mut scan,
+    ) {
         Ok(layout) => RepoResult {
             scan,
             layout: Some(layout),
@@ -149,6 +168,7 @@ pub fn scan_repo(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fill(
     pool: &RepoPool,
     cache: &Mutex<Cache>,
@@ -156,6 +176,7 @@ fn fill(
     repo_cfg: &RepoConfig,
     config: &Config,
     now: i64,
+    cache_only: bool,
     scan: &mut RepoScan,
 ) -> Result<RepoLayout, AppError> {
     let mut t = Timings::start();
@@ -199,10 +220,14 @@ fn fill(
         base_branch: base_branch.clone(),
         used_defaults: RefCell::new(HashSet::new()),
         timings: RefCell::new(t),
+        cache_only,
+        pending: Cell::new(false),
     };
     let horizon = i64::from(config.settings.active_days) * 86_400;
     let mut live_tips = HashSet::new();
-    read_worktrees(&ctx, &wts);
+    if !cache_only {
+        read_worktrees(&ctx, &wts);
+    }
 
     let branches = {
         let started = std::time::Instant::now();
@@ -248,8 +273,9 @@ fn fill(
             );
             // Recent branches count only when they add something; a missing base or an error
             // is shown rather than hidden, and so is a branch whose base was picked by hand
-            // (else a base at its own tip would hide it, with no way back to the menu).
-            if checked || summary.ahead != Some(0) || summary.base_is_custom {
+            // (else a base at its own tip would hide it, with no way back to the menu). Not
+            // counted yet (first phase), it waits under the others.
+            if checked || summary.base_is_custom || (!summary.pending && summary.ahead != Some(0)) {
                 scan.active.push(summary);
                 continue;
             }
@@ -277,6 +303,23 @@ fn fill(
         };
         let started = std::time::Instant::now();
         let prev = lock(cache).merged(&repo_cfg.id, &name);
+        if cache_only {
+            // Only what the cached walk answered at this very base.
+            match prev.as_ref().filter(|p| p.base == base) {
+                Some(p) => {
+                    for (o, (tip, _)) in scan.others.iter_mut().zip(&other_tips) {
+                        if p.checked.contains(tip) {
+                            o.merged |= p.merged.contains(tip);
+                        } else {
+                            ctx.pending.set(true);
+                        }
+                    }
+                }
+                None if !other_tips.is_empty() => ctx.pending.set(true),
+                None => {}
+            }
+            continue;
+        }
         match history::merged_tips(repo, &base, &other_tips, prev.as_ref()) {
             Ok(state) => {
                 for (o, (tip, _)) in scan.others.iter_mut().zip(&other_tips) {
@@ -302,8 +345,12 @@ fn fill(
     }
 
     scan.stashes = ctx.timings.borrow_mut().time("stashes", || {
-        stashes(cache, repo, &repo_cfg.id, &branch_names)
+        stashes(cache, repo, &repo_cfg.id, &branch_names, cache_only)
     });
+    if scan.stashes.iter().any(|s| s.pending) {
+        ctx.pending.set(true);
+    }
+    scan.pending = ctx.pending.get();
 
     scan.active
         .sort_by_key(|e| std::cmp::Reverse(e.changed_at.or(e.last_commit_at)));
@@ -311,8 +358,9 @@ fn fill(
         .sort_by_key(|o| std::cmp::Reverse(o.last_commit_at));
     lock(cache).prune(&repo_cfg.id, &live_tips);
     log::info!(
-        "scan {}: {} · {} active, {} others, {} worktrees",
+        "scan {}{}: {} · {} active, {} others, {} worktrees",
         scan.name,
+        if cache_only { " (first phase)" } else { "" },
         ctx.timings.borrow(),
         scan.active.len(),
         scan.others.len(),
@@ -353,6 +401,7 @@ fn stashes(
     repo: &Repo,
     repo_id: &str,
     branches: &HashSet<String>,
+    cache_only: bool,
 ) -> Vec<StashInfo> {
     let raw = match stash::list(repo) {
         Ok(raw) => raw,
@@ -366,6 +415,19 @@ fn stashes(
     raw.into_iter()
         .map(|s| {
             let cached = lock(cache).stash(repo_id, &s.sha);
+            if cached.is_none() && cache_only {
+                return StashInfo {
+                    index: s.index,
+                    branch_exists: s.branch.as_ref().is_some_and(|b| branches.contains(b)),
+                    branch: s.branch,
+                    base: stash::base_of(repo, &s.sha).unwrap_or_default(),
+                    files: None,
+                    pending: true,
+                    sha: s.sha,
+                    message: s.message,
+                    created_at: s.created_at,
+                };
+            }
             let changes = cached.map(Ok).unwrap_or_else(|| {
                 let c = stash::changes(repo, &s.sha)?;
                 lock(cache).put_stash(repo_id, c.clone());
@@ -380,6 +442,7 @@ fn stashes(
                 branch: s.branch,
                 base: changes.as_ref().map(|c| c.base.clone()).unwrap_or_default(),
                 files: changes.ok().map(|c| c.files.len() as u32),
+                pending: false,
                 sha: s.sha,
                 message: s.message,
                 created_at: s.created_at,
@@ -437,7 +500,10 @@ fn summarize(
         error: None,
         upstream: None,
         operation: None,
+        pending: false,
     };
+    // Left for the second phase (`ctx.cache_only`).
+    let mut pending = false;
     let mut flags = StateFlags {
         detached: s.branch.is_none(),
         ..StateFlags::default()
@@ -456,7 +522,8 @@ fn summarize(
 
     if let Some(wt) = &worktree_path {
         match worktree_state(ctx, wt) {
-            Ok(w) => {
+            Ok(None) => pending = true,
+            Ok(Some(w)) => {
                 let n = w.uncommitted;
                 s.uncommitted = Some(n);
                 s.conflicts = w.conflicts.len() as u32;
@@ -497,8 +564,14 @@ fn summarize(
         None => Err(Some("no default base found".to_string())),
         Some((b, None)) => Err(Some(format!("base {b} not found"))),
         Some((_, Some(base_tip))) => match cached_committed(ctx, &tip, &base_tip) {
-            Ok(stats) if stats.merge_base.is_none() => Err(Some("no common ancestor".to_string())),
-            Ok(stats) => Ok(stats),
+            Ok(None) => {
+                pending = true;
+                Err(None)
+            }
+            Ok(Some(stats)) if stats.merge_base.is_none() => {
+                Err(Some("no common ancestor".to_string()))
+            }
+            Ok(Some(stats)) => Ok(stats),
             Err(e) => {
                 fail(&mut s, &mut flags, e);
                 Err(Some(String::new()))
@@ -515,7 +588,8 @@ fn summarize(
             // A fresh worktree with only uncommitted work must not look merged, nor the base
             // branch, which is level with its upstream most of the time.
             let is_base = s.branch.is_some() && s.branch == ctx.base_branch;
-            flags.merged = (stats.ahead == 0 || stats.squash_merged)
+            flags.merged = !pending
+                && (stats.ahead == 0 || stats.squash_merged)
                 && s.uncommitted.unwrap_or(0) == 0
                 && !is_base;
         }
@@ -529,6 +603,10 @@ fn summarize(
         s.upstream = upstream(ctx, branch, &tip, s.ahead);
     }
     s.state = pick_state(&flags);
+    if pending {
+        s.pending = true;
+        ctx.pending.set(true);
+    }
     s
 }
 
@@ -587,18 +665,23 @@ struct WorktreeState {
     op: Option<operation::InProgress>,
 }
 
-fn worktree_state(ctx: &RepoCtx, worktree: &Path) -> Result<WorktreeState, AppError> {
+/// `None` when it is not cached and the scan takes only cached values (`ctx.cache_only`).
+fn worktree_state(ctx: &RepoCtx, worktree: &Path) -> Result<Option<WorktreeState>, AppError> {
     // The file list, not just the count: a review of this worktree then opens from the cache.
     // Keyed by the worktree's own HEAD, which a stopped rebase moves while the branch stays.
-    let read = |wt_repo: &Repo| -> Result<WorktreeState, AppError> {
+    let read = |wt_repo: &Repo| -> Result<Option<WorktreeState>, AppError> {
         let head = worktrees::head_sha(wt_repo)?.unwrap_or_default();
+        let cached = lock(ctx.cache).has_uncommitted(worktree, &head);
+        if !cached && ctx.cache_only {
+            return Ok(None);
+        }
         // Logged only when read here (`read_worktrees` logs the ones it read before).
-        let started = (!lock(ctx.cache).has_uncommitted(worktree, &head)).then(Instant::now);
+        let started = (!cached).then(Instant::now);
         let list = cached_uncommitted(ctx.cache, wt_repo, worktree, &head)?;
         if let Some(started) = started {
             ctx.timings.borrow_mut().add("status", started.elapsed());
         }
-        Ok(WorktreeState {
+        Ok(Some(WorktreeState {
             uncommitted: list.len() as u32,
             conflicts: list
                 .iter()
@@ -609,7 +692,7 @@ fn worktree_state(ctx: &RepoCtx, worktree: &Path) -> Result<WorktreeState, AppEr
                 .workdir(worktree, &head)
                 .and_then(|w| w.changed_at),
             op: operation::read(wt_repo),
-        })
+        }))
     };
     // The main worktree is the repository already locked by the caller.
     let state = if worktree == ctx.main_path {
@@ -748,11 +831,19 @@ pub fn cached_all(
     Ok(list)
 }
 
-fn cached_committed(ctx: &RepoCtx, tip: &str, base: &str) -> Result<CommittedStats, AppError> {
+/// `None` when it is not cached and the scan takes only cached values (`ctx.cache_only`).
+fn cached_committed(
+    ctx: &RepoCtx,
+    tip: &str,
+    base: &str,
+) -> Result<Option<CommittedStats>, AppError> {
+    if ctx.cache_only {
+        return Ok(lock(ctx.cache).committed(&ctx.repo_cfg.id, tip, base));
+    }
     let started = std::time::Instant::now();
     let stats = committed_stats(ctx.cache, &ctx.repo_cfg.id, ctx.repo, tip, base);
     ctx.timings.borrow_mut().add("stats", started.elapsed());
-    stats
+    stats.map(Some)
 }
 
 /// Committed stats of `tip` against `base`, from the cache when possible. The cache lock is not
@@ -809,6 +900,7 @@ pub fn summarize_one(
             error,
             upstream: None,
             operation: None,
+            pending: false,
         }
     };
     if !path.exists() {
@@ -904,6 +996,8 @@ fn summarize_locked(
         default,
         used_defaults: RefCell::new(HashSet::new()),
         timings: RefCell::new(Timings::start()),
+        cache_only: false,
+        pending: Cell::new(false),
     };
     let mut s = summarize(&ctx, branch.map(str::to_string), worktree, tip, at);
     // A detached entry keeps its key even when its worktree is gone.
@@ -940,6 +1034,7 @@ pub fn removed_repo_summary(e: &crate::model::EntryConfig, config: &Config) -> E
         error: Some("repository removed from Gitgel".into()),
         upstream: None,
         operation: None,
+        pending: false,
     }
 }
 
@@ -1034,6 +1129,8 @@ pub fn refresh_worktree(
         base_branch,
         used_defaults: RefCell::new(HashSet::new()),
         timings: RefCell::new(Timings::start()),
+        cache_only: false,
+        pending: Cell::new(false),
     };
     let mut changed = false;
     let mut updated = scan.active.clone();
@@ -1077,14 +1174,30 @@ pub fn scan_all(state: &AppState) -> ScanResult {
             let tx = tx.clone();
             let config = &config;
             s.spawn(move || {
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    scan_repo(&state.pool, &state.cache, r, config, now)
-                }))
-                .unwrap_or_else(|_| RepoResult {
-                    scan: failed_scan(r, "scan panicked"),
-                    layout: None,
-                });
-                let _ = tx.send((i, result));
+                let run = |cache_only: bool| {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        scan_repo_phase(&state.pool, &state.cache, r, config, now, cache_only)
+                    }))
+                    .unwrap_or_else(|_| RepoResult {
+                        scan: failed_scan(r, "scan panicked"),
+                        layout: None,
+                    })
+                };
+                // What the refs and the caches give first, then the rest (SPEC §10).
+                let first = run(true);
+                if !first.scan.pending {
+                    let _ = tx.send((i, first));
+                    return;
+                }
+                let epoch = lock(&state.cache).workdir_epoch();
+                let _ = tx.send((i, first));
+                let mut full = run(false);
+                // The watcher dropped a worktree while this ran: it may have been read before
+                // the change, so read it again rather than store an old count over the new one.
+                if lock(&state.cache).workdir_epoch() != epoch {
+                    reread_worktrees(state, config, &mut full.scan);
+                }
+                let _ = tx.send((i, full));
             });
         }
         drop(tx);
@@ -1109,6 +1222,22 @@ pub fn scan_all(state: &AppState) -> ScanResult {
     ScanResult {
         repos: results.into_iter().map(|r| r.scan).collect(),
         scanned_at: now,
+    }
+}
+
+/// Brings every worktree entry of `scan` up to date with the cache, reading again the worktrees
+/// whose state was dropped.
+fn reread_worktrees(state: &AppState, config: &Config, scan: &mut RepoScan) {
+    let mut paths: Vec<String> = scan
+        .active
+        .iter()
+        .filter_map(|e| e.worktree_path.clone())
+        .collect();
+    paths.dedup();
+    for p in paths {
+        if let Err(e) = refresh_worktree(&state.pool, &state.cache, config, scan, Path::new(&p)) {
+            log::warn!("refresh of {p} failed: {e}");
+        }
     }
 }
 
@@ -1213,6 +1342,7 @@ fn failed_scan(repo_cfg: &RepoConfig, error: &str) -> RepoScan {
         others: Vec::new(),
         remotes: Vec::new(),
         stashes: Vec::new(),
+        pending: false,
         tags: 0,
     }
 }
@@ -1503,6 +1633,54 @@ mod tests {
         lock(&cache).put_committed("r_1", &tip, &base, stats);
         let second = scan_repo(&pool, &cache, &repo_cfg, &config, now).scan;
         assert_eq!(active(&second, "feature").files, Some(99));
+    }
+
+    #[test]
+    fn first_phase_takes_only_cached_values() {
+        let t = fixture();
+        let (pool, cache, repo_cfg, config) = setup(&t);
+        let now = chrono::Utc::now().timestamp();
+        let phase =
+            |cache_only| scan_repo_phase(&pool, &cache, &repo_cfg, &config, now, cache_only);
+
+        // Cold caches: rows without their counts; the recent branch waits under the others.
+        let first = phase(true).scan;
+        assert!(first.pending);
+        let names: Vec<_> = first.active.iter().map(|e| e.branch.as_deref()).collect();
+        assert!(!names.contains(&Some("recent")), "{names:?}");
+        assert!(first.others.iter().any(|o| o.branch == "recent"));
+        let f = active(&first, "feature");
+        assert!(f.pending);
+        assert_eq!((f.ahead, f.files, f.uncommitted), (None, None, None));
+        assert_eq!(f.state, EntryState::Ok);
+        assert!(first.others.iter().all(|o| !o.merged));
+
+        // The second phase is what one phase gives.
+        let full = phase(false).scan;
+        assert!(!full.pending);
+        assert!(full.active.iter().all(|e| !e.pending));
+        let (pool2, cache2, _, _) = setup(&t);
+        let one = scan_repo(&pool2, &cache2, &repo_cfg, &config, now).scan;
+        assert_eq!(full, one);
+
+        // Warm caches: the first phase is already complete.
+        let again = phase(true).scan;
+        assert_eq!(again, one);
+    }
+
+    #[test]
+    fn first_phase_leaves_uncached_stash_counts_pending() {
+        let t = fixture();
+        t.write_file(t.path(), "stashed.txt", b"s\n");
+        t.stash(true, "wip");
+        let (pool, cache, repo_cfg, config) = setup(&t);
+        let first = scan_repo_phase(&pool, &cache, &repo_cfg, &config, 0, true).scan;
+        let s = &first.stashes[0];
+        assert!(s.pending && s.files.is_none() && !s.base.is_empty());
+        let full = scan_repo_phase(&pool, &cache, &repo_cfg, &config, 0, false).scan;
+        assert!(!full.stashes[0].pending);
+        assert!(full.stashes[0].files.is_some());
+        assert_eq!(full.stashes[0].base, s.base);
     }
 
     #[test]

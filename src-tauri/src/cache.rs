@@ -38,6 +38,8 @@ const MAX_ENTRIES: usize = 5000;
 
 #[derive(Default)]
 pub struct Cache {
+    /// See `workdir_epoch`.
+    workdir_epoch: u64,
     committed: HashMap<Key, CommittedStats>,
     /// Per repository: which other branches are merged into the default base.
     /// Per (repo, default base name): the default can have a local and a remote form (T13.1).
@@ -181,6 +183,13 @@ impl Cache {
     /// Something in the worktree changed (file-watch event).
     pub fn invalidate_workdir(&mut self, path: &std::path::Path) {
         self.workdirs.remove(path);
+        self.workdir_epoch += 1;
+    }
+
+    /// Moves on whenever a worktree's state is dropped: a scan that read worktrees before a
+    /// change can tell it must read them again (SPEC §10 "Two-phase full scan").
+    pub fn workdir_epoch(&self) -> u64 {
+        self.workdir_epoch
     }
 
     /// A scan's worktree folders for `repo_id`. One made or removed inside another worktree
@@ -201,6 +210,7 @@ impl Cache {
     /// The refresh button: read every working tree again.
     pub fn invalidate_workdirs(&mut self) {
         self.workdirs.clear();
+        self.workdir_epoch += 1;
     }
 
     /// After a scan of `repo_id`: forgets that repo's entries whose tip no branch has any more.

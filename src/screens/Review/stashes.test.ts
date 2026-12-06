@@ -13,6 +13,7 @@ function stash(index: number, branch: string | null, extra: Partial<StashInfo> =
     branchExists: true,
     base: 'b'.repeat(40),
     files: 2,
+    pending: false,
     createdAt: NOW - 20 * 60,
     ...extra,
   };
@@ -31,6 +32,7 @@ function scan(id: string, name: string, stashes: StashInfo[]): RepoScan {
     others: [],
     remotes: [],
     stashes,
+    pending: false,
   };
 }
 

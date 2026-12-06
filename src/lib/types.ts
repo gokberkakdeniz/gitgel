@@ -212,6 +212,7 @@ export interface EntrySummary {
   error: string | null; // detail for git_error / base_missing
   upstream: Upstream | null; // where it is pushed to; null when detached, deleted or without a remote
   operation: Operation | null; // a rebase, merge, cherry-pick or revert stopped in its worktree
+  pending: boolean; // counts, working-tree state and state not computed yet (first phase of a full scan)
 }
 export type OperationKind = 'rebase' | 'merge' | 'cherry_pick' | 'revert';
 /** An operation git left half done in an entry's worktree (SPEC §15 "Operations in progress"). */
@@ -292,6 +293,7 @@ export interface RepoScan {
   others: OtherBranch[]; // all other local branches except the base branch
   remotes: RemoteBranch[]; // remote-tracking branches with no local twin, newest first
   stashes: StashInfo[]; // the stash stack, newest first (one per repo, shared by its worktrees)
+  pending: boolean; // first phase of a full scan: another repo-updated follows
 }
 /** One entry of Stash Changes (P4, `stash_push`). */
 export interface StashPush extends EntryRef {
@@ -394,7 +396,8 @@ export interface StashInfo {
   branch: string | null; // the branch it was taken on; null on a detached HEAD
   branchExists: boolean;
   base: string; // the commit it was taken on (its first parent)
-  files: number | null; // null when its changes could not be read
+  files: number | null; // null when its changes could not be read (or not yet: pending)
+  pending: boolean; // files not counted yet
   createdAt: number; // unix seconds
 }
 export interface ScanResult {

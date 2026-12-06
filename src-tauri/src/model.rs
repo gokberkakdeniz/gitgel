@@ -823,6 +823,10 @@ pub struct EntrySummary {
     /// progress"); `None` when not checked out or nothing is in progress.
     #[serde(default)]
     pub operation: Option<Operation>,
+    /// The counts, the working-tree state and the state above are not computed yet (first phase
+    /// of a two-phase full scan, SPEC §10).
+    #[serde(default)]
+    pub pending: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1030,6 +1034,10 @@ pub struct RepoScan {
     pub remotes: Vec<RemoteBranch>,
     /// The repository's stash stack, newest first (one stack for all its worktrees).
     pub stashes: Vec<StashInfo>,
+    /// First phase of a two-phase full scan: some values are still being computed and a second
+    /// `repo-updated` follows (SPEC §10).
+    #[serde(default)]
+    pub pending: bool,
     /// The tags and what they point to, as a fingerprint: a tag added, moved or deleted changes
     /// the scan, so `repo-updated` refreshes the History's tags. Not sent to the frontend.
     #[serde(skip)]
@@ -1051,8 +1059,11 @@ pub struct StashInfo {
     pub branch_exists: bool,
     /// The commit it was taken on (its first parent).
     pub base: String,
-    /// `None` when its changes could not be read.
+    /// `None` when its changes could not be read (or are not read yet: `pending`).
     pub files: Option<u32>,
+    /// Its changes are not read yet (first phase of a two-phase full scan).
+    #[serde(default)]
+    pub pending: bool,
     /// Unix seconds.
     pub created_at: i64,
 }

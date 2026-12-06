@@ -74,6 +74,12 @@ fn parse_message(msg: &str) -> (Option<String>, String) {
     (branch, message)
 }
 
+/// The commit a stash was taken on (its first parent), without reading its changes.
+pub fn base_of(repo: &Repository, sha: &str) -> Option<String> {
+    let stash = repo.find_commit(Oid::from_str(sha).ok()?).ok()?;
+    stash.parent_id(0).ok().map(|o| o.to_string())
+}
+
 /// What a stash holds, against the commit it was taken on (its first parent): the tracked
 /// changes (staged and unstaged, as the working tree had them), then the untracked files when it
 /// kept them (the third parent).

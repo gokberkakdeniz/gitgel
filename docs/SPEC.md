@@ -138,7 +138,7 @@ are Developer ID signed and notarized, no sandbox.
   default 14) and ahead of its base (or with a base picked by hand, even when not ahead of it:
   otherwise picking a base at its own tip would hide it; user decision 2026-09-28). While a full
   scan has not yet counted a recent branch's commits it stays under older and joins the active
-  ones once counted (§10 "Two-phase full scan", planned, T31.3).
+  ones once counted (§10 "Two-phase full scan").
 - **Base branch:** the branch whose name matches the repo's default base (e.g. `main`). It is
   compared with its upstream (the configured one, else `origin/<name>`) and is always listed, as
   the first row of its repo. Without a usable upstream (none, or one with no
@@ -162,7 +162,7 @@ configurable refresh.
 | Git access | **git2** (libgit2 bindings), `vendored-libgit2` (static, no system libgit2 or OpenSSL), default features (ssh/https) off, for every read. Writes are git actions (§0): the user's `git` through their login shell, as scripts run. Reading never needs git (only Blame shows nothing without it), so the app works on a Mac without it; there is no "git not found" screen: a git action then fails and its toast shows the shell's message. |
 | Repository objects | One `git2::Repository` per repo or worktree path, kept in a pool, never reopened per request. `Repository` is not `Sync`, so each sits in its own `Mutex`. |
 | Refresh | **File watching** (`notify-debouncer-full`, FSEvents, 300 ms debounce). **No polling, no timers.** An event recomputes only the affected repo or worktree; the backend pushes the result to the frontend as an event. A full rescan runs when the window gains focus and on the refresh button (which also rereads every working tree). Refresh is not configurable and no UI text mentions it. Details in §10. |
-| Performance | Results are cached so that a branch whose tip and base did not move is never recomputed, and a working tree is reread only after the watcher reports a change in it (§10 "Caches"). A full scan runs repos in parallel and emits each repo as soon as it is done, only if its result changed. A repo's worktrees are read in parallel too, and a full scan with work left after the caches emits each repo twice, so rows show up before their counts (§10 "Two-phase full scan", planned, T31.3). Every scan, review, file read and watch round logs one line with its step timings (`src-tauri/src/timing.rs`). |
+| Performance | Results are cached so that a branch whose tip and base did not move is never recomputed, and a working tree is reread only after the watcher reports a change in it (§10 "Caches"). A full scan runs repos in parallel and emits each repo as soon as it is done, only if its result changed. A repo's worktrees are read in parallel too, and a full scan with work left after the caches emits each repo twice, so rows show up before their counts (§10 "Two-phase full scan"). Every scan, review, file read and watch round logs one line with its step timings (`src-tauri/src/timing.rs`). |
 | Base | Stored per branch: `branchBases["<repoId>:<branch>"]`. |
 | Deleted branches | Entries keep `lastKnownTip` (SHA + when it was last seen), so a deleted branch can still show its last diff while the commit exists. |
 | Review | One screen for a whole project, files grouped per entry, one mode toggle. Single-branch review is the same screen with one group. |
@@ -1809,7 +1809,7 @@ export interface EntrySummary {
   error: string | null;          // detail for git_error / base_missing
   upstream: Upstream | null;     // where it is pushed to (§15 "Sync"); null when detached, deleted or without a remote
   operation: Operation | null;   // a rebase / merge / cherry-pick / revert stopped in its worktree (§15)
-  pending: boolean;              // ahead/behind/files/add/del, uncommitted/conflicts/changedAt and the state are not computed yet (planned, T31.3)
+  pending: boolean;              // ahead/behind/files/add/del, uncommitted/conflicts/changedAt and the state are not computed yet
 }
 export interface Operation {     // §15 "Operations in progress"
   kind: 'rebase' | 'merge' | 'cherry_pick' | 'revert';
@@ -1847,7 +1847,7 @@ export interface RepoScan {
   others: OtherBranch[];             // all other local branches except the base branch
   remotes: RemoteBranch[];           // remote-tracking branches with no local twin, newest first
   stashes: StashInfo[];              // the stash stack, newest first (§15)
-  pending: boolean;                  // first phase of a two-phase full scan: a second repo-updated follows (planned, T31.3)
+  pending: boolean;                  // first phase of a two-phase full scan: a second repo-updated follows
 }
 export interface StashInfo {
   index: number;                     // n in stash@{n}; 0 is the newest
@@ -1857,7 +1857,7 @@ export interface StashInfo {
   branchExists: boolean;
   base: string;                      // the commit it was taken on (first parent)
   files: number | null;              // null when its changes could not be read
-  pending: boolean;                  // files not counted yet (planned, T31.3)
+  pending: boolean;                  // files not counted yet
   createdAt: number;
 }
 export interface ScanResult { repos: RepoScan[]; scannedAt: number }
@@ -2375,7 +2375,7 @@ No polling. The backend watches the file system, recomputes what changed and pus
   scans, after rescans that changed the worktree list (also the rescan after a git action or
   script), and after adding, removing or locating a repo. A failed `watch` is logged; that root then relies on focus and refresh rescans.
 
-### Two-phase full scan (planned, T31.3)
+### Two-phase full scan
 
 A full scan (`scan_all`: launch, refresh button, focus) reads each repo in two phases when the
 caches below cannot answer everything:
@@ -2385,7 +2385,9 @@ caches below cannot answer everything:
    merged state). Nothing else is computed. Entries missing a cached value are `pending`; a recent
    branch outside a worktree whose stats are not cached goes to `others` (it is only active when
    ahead of its base, §1); the active entries are sorted by their tip's time. Emitted at once as
-   `repo-updated` with `pending: true`.
+   `repo-updated` with `pending: true`, and logged as `scan <name> (first phase): …`. On the
+   perf repos (`scripts/make-perf.mjs large`) it takes 1.2–1.6 s, most of it the nearest default;
+   the second phase ~10 s.
 2. **Fill:** the same scan with nothing skipped (the worktrees in parallel); it fills the
    caches, so it reuses what phase 1 found. Emitted again, `pending: false`.
 

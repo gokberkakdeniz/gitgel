@@ -407,6 +407,11 @@ rather than as a task is under "Done on request".
 - [x] T31.1 Worktrees of a repo read in parallel — 2026-12-06
   - note: 3 at a time, not 4: libgit2 reads packs behind one process-wide lock, so on the perf
     repos status went from 6.7–7.0 s to 4.2–4.3 s (2 or 3 threads best, 6 as slow as 1)
+- [x] T31.2 ✋ Checkpoint — parallel worktree reads — 2026-12-06
+- [x] T31.3 Two-phase full scan — 2026-12-06
+  - note: on the perf repos the first `repo-updated` of frontend comes after 1.2–1.6 s (was
+    ~10 s); a watcher refresh that lands while a scan stores a newer result reapplies itself
+    to it (`update_worktree`), and phase 2 rereads worktrees dropped while it ran
 
 ## Done on request
 
@@ -825,31 +830,6 @@ From `docs/SCAN-PERFORMANCE.md` (items 2 and 3 of "What we can do"; the upstream
 item 1, was left out: user decision 2026-12-06). Measure before and after each task with
 `node scripts/make-perf.mjs large` (`open large`, then `scans large`): the first frontend scan
 there is ~12 s, its `status 19×` ~6.6 s.
-
-#### T31.2 ✋ Checkpoint — parallel worktree reads
-- Show the before / after scan lines on the perf repos (first scan and the refresh button).
-
-#### T31.3 Two-phase full scan
-- **Depends on:** T31.1
-- **Why:** rows on screen before their counts; the user chose dots in place, recent branches
-  waiting under older, and no saved list at launch (2026-12-06).
-- **Spec:** SPEC §1 "Active branch", §8 (`EntrySummary.pending`, `RepoScan.pending`,
-  `StashInfo.pending`), §10 "Two-phase full scan".
-- **Files:** `src-tauri/src/scan.rs`, `src-tauri/src/model.rs`, `src/lib/types.ts`.
-- **Steps:**
-  1. A cache-only mode for `scan_repo` / `fill` / `summarize` / `stashes`: take what the caches
-     hold and mark the rest `pending` instead of computing it (committed stats, working-tree
-     state, stash changes; the merged walk only when its cached state is for the current base).
-  2. `scan_all`: per repo thread, phase 1 in cache-only mode, `store` + emit, then, only when
-     something was pending, phase 2 as today and `store` + emit. Watcher rescans and
-     `summarize_one` stay one-phase.
-  3. The watcher race (SPEC §10): `update_worktree` and phase 2 both write the stored scan. Make
-     phase 2 not overwrite a worktree's newer count (e.g. a per-worktree generation in the cache
-     bumped when the watcher drops it; phase 2 rereads a worktree whose generation moved).
-  4. Tests: phase 1 on a cold cache gives pending entries and a recent branch under others;
-     phase 2 gives the one-phase result; warm caches give one non-pending phase.
-- **Acceptance:** on `make-perf.mjs large` the first `repo-updated` of frontend arrives in about
-  a second; the final scan equals today's.
 
 #### T31.4 Pending values in the Branches rows and stashes
 - **Depends on:** T31.3

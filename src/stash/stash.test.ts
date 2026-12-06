@@ -26,6 +26,7 @@ const entry = (repoName: string, branch: string | null, worktreePath: string | n
   changedAt: null,
   upstream: null,
   operation: null,
+  pending: false,
   state: 'ok',
   error: null,
 });

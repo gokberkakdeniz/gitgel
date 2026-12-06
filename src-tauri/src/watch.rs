@@ -331,13 +331,29 @@ fn is_ignored(
 /// entry is checked out there.
 fn update_worktree(state: &AppState, repo_id: &str, worktree: &Path) {
     let config = config::snapshot(state);
-    let Some(mut scan) = lock(&state.last_scan).get(repo_id).cloned() else {
-        return;
+    // A scan may store a newer result while this reads (the second phase of a full scan,
+    // SPEC §10): then apply the change to that one instead, from the cache this filled.
+    let mut attempts = 0;
+    let (scan, result) = loop {
+        let Some(read_from) = lock(&state.last_scan).get(repo_id).cloned() else {
+            return;
+        };
+        let mut scan = read_from.clone();
+        let result =
+            scan::refresh_worktree(&state.pool, &state.cache, &config, &mut scan, worktree);
+        if !matches!(result, Ok(Some(_))) {
+            break (scan, result);
+        }
+        let mut stored = lock(&state.last_scan);
+        attempts += 1;
+        if stored.get(repo_id) == Some(&read_from) || attempts == 3 {
+            stored.insert(repo_id.to_string(), scan.clone());
+            break (scan, result);
+        }
     };
-    match scan::refresh_worktree(&state.pool, &state.cache, &config, &mut scan, worktree) {
+    match result {
         // Emitted even when the counts did not change: an open review shows the file contents.
         Ok(Some(_)) => {
-            lock(&state.last_scan).insert(repo_id.to_string(), scan.clone());
             scan::emit_repo_updated(
                 state,
                 scan,

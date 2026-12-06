@@ -33,6 +33,7 @@ export function draftRows(entries: EntryRef[], scan: Record<string, RepoScan>): 
       changedAt: null,
       upstream: null,
       operation: null,
+      pending: false,
       state: other?.merged ? 'merged' : 'ok',
       error: null,
     };
