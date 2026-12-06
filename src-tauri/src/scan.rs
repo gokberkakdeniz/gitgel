@@ -139,17 +139,31 @@ fn scan_repo_phase(
         scan.status = RepoStatus::Missing;
         return RepoResult { scan, layout: None };
     }
-    let shared = match pool.get(path) {
-        Ok(shared) => shared,
+    // The second phase reads for seconds: it takes a repository of its own so that commands
+    // (opening a review, …) do not wait on the pooled one meanwhile.
+    let opened = if cache_only {
+        pool.get(path).map(Held::Pooled)
+    } else {
+        pool.open_unpooled(path).map(Held::Own)
+    };
+    let held = match opened {
+        Ok(held) => held,
         Err(e) => {
             scan.status = RepoStatus::Error;
             scan.error = Some(e.to_string());
             return RepoResult { scan, layout: None };
         }
     };
-    let repo = lock(&shared);
+    let guard;
+    let repo: &Repo = match &held {
+        Held::Pooled(shared) => {
+            guard = lock(shared);
+            &guard
+        }
+        Held::Own(repo) => repo,
+    };
     match fill(
-        pool, cache, &repo, repo_cfg, config, now, cache_only, &mut scan,
+        pool, cache, repo, repo_cfg, config, now, cache_only, &mut scan,
     ) {
         Ok(layout) => RepoResult {
             scan,
@@ -698,11 +712,32 @@ fn worktree_state(ctx: &RepoCtx, worktree: &Path) -> Result<Option<WorktreeState
     let state = if worktree == ctx.main_path {
         read(ctx.repo)?
     } else {
-        let shared = ctx.pool.get(worktree)?;
-        let wt_repo = lock(&shared);
-        read(&wt_repo)?
+        with_repo(ctx.pool, !ctx.cache_only, worktree, read)?
     };
     Ok(state)
+}
+
+/// A scan's repository: the pooled one, or one of its own (see `scan_repo_phase`).
+enum Held {
+    Pooled(crate::git::pool::SharedRepo),
+    Own(Repo),
+}
+
+/// Runs `f` on the repository at `path`: the pooled one, or with `own` one opened for this call
+/// alone, which no command waits on (a full scan's second phase).
+fn with_repo<T>(
+    pool: &RepoPool,
+    own: bool,
+    path: &Path,
+    f: impl FnOnce(&Repo) -> Result<T, AppError>,
+) -> Result<T, AppError> {
+    if own {
+        f(&pool.open_unpooled(path)?)
+    } else {
+        let shared = pool.get(path)?;
+        let repo = lock(&shared);
+        f(&repo)
+    }
 }
 
 /// How many worktrees of one repository are read at the same time. Each stats its whole working
@@ -735,9 +770,8 @@ fn read_worktrees(ctx: &RepoCtx, wts: &[worktrees::WorktreeInfo]) {
     let read_linked = || loop {
         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let Some(w) = linked.get(i) else { break };
-        let result = pool.get(&w.path).and_then(|shared| {
-            let wt_repo = lock(&shared);
-            cached_uncommitted(cache, &wt_repo, &w.path, &w.head)
+        let result = with_repo(pool, true, &w.path, |wt_repo| {
+            cached_uncommitted(cache, wt_repo, &w.path, &w.head)
         });
         if let Err(e) = result {
             log::warn!("status of {}: {e}", w.path.display());

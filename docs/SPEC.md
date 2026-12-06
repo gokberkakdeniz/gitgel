@@ -2389,7 +2389,9 @@ caches below cannot answer everything:
    perf repos (`scripts/make-perf.mjs large`) it takes 1.2–1.6 s, most of it the nearest default;
    the second phase ~10 s.
 2. **Fill:** the same scan with nothing skipped (the worktrees in parallel); it fills the
-   caches, so it reuses what phase 1 found. Emitted again, `pending: false`.
+   caches, so it reuses what phase 1 found. Emitted again, `pending: false`. It reads through
+   repositories opened for it alone (`RepoPool::open_unpooled`), as does any one-phase scan, so
+   a command (opening a review, …) never waits seconds for the pooled repository's lock.
 
 With nothing missing after phase 1 it is the only one (`pending: false`), so a scan with warm
 caches still emits once. Watcher rescans (`Refs`, `Worktree`) keep one phase. A change the

@@ -27,11 +27,7 @@ impl RepoPool {
         if let Some(repo) = self.lock().get(&path) {
             return Ok(repo.clone());
         }
-        let repo = Repository::open_ext(&path, RepositoryOpenFlags::NO_SEARCH, &[] as &[&OsStr])
-            .map_err(|e| {
-                log::warn!("cannot open repository {}: {}", path.display(), e.message());
-                AppError::from(e)
-            })?;
+        let repo = open(&path)?;
         // Another thread may have opened it meanwhile; keep whichever got in first.
         let repo = self
             .lock()
@@ -39,6 +35,16 @@ impl RepoPool {
             .or_insert_with(|| Arc::new(Mutex::new(repo)))
             .clone();
         Ok(repo)
+    }
+
+    /// Opens the repository at exactly `path` for the caller alone, outside the pool: a long
+    /// read (a full scan's second phase) then holds no lock that commands wait on.
+    pub fn open_unpooled(&self, path: &Path) -> Result<Repository, AppError> {
+        let path = path.canonicalize().map_err(|e| {
+            log::warn!("cannot open repository {}: {e}", path.display());
+            AppError::NotFound(path.display().to_string())
+        })?;
+        open(&path)
     }
 
     pub fn forget(&self, path: &Path) {
@@ -65,6 +71,13 @@ impl RepoPool {
     fn len(&self) -> usize {
         self.lock().len()
     }
+}
+
+fn open(path: &Path) -> Result<Repository, AppError> {
+    Repository::open_ext(path, RepositoryOpenFlags::NO_SEARCH, &[] as &[&OsStr]).map_err(|e| {
+        log::warn!("cannot open repository {}: {}", path.display(), e.message());
+        AppError::from(e)
+    })
 }
 
 #[cfg(test)]
