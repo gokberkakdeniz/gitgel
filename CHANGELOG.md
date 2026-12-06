@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.15 — 2026-12-06
+
+### Fixed
+- Blame works on large files.
+- A failed Blame on Uncommitted no longer marks every line as not committed yet.
+
 ## 0.2.14 — 2026-12-06
 
 ### Changed
