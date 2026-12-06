@@ -814,4 +814,74 @@ it was done within a topic.
 
 ## Open
 
-No open tasks.
+### Phase 31 — Faster first scan
+
+From `docs/SCAN-PERFORMANCE.md` (items 2 and 3 of "What we can do"; the upstream config change,
+item 1, was left out: user decision 2026-12-06). Measure before and after each task with
+`node scripts/make-perf.mjs large` (`open large`, then `scans large`): the first frontend scan
+there is ~12 s, its `status 19×` ~6.6 s.
+
+#### T31.1 Worktrees of a repo read in parallel
+- **Depends on:** –
+- **Why:** a cold start reads the 19 worktrees of one repo one after the other (~32 s in the
+  user's log, 6.6 s on the perf repos); user request 2026-12-06.
+- **Spec:** SPEC §2 "Performance", §10 "Caches" (working-tree state).
+- **Files:** `src-tauri/src/scan.rs`, maybe `src-tauri/src/timing.rs`.
+- **Steps:**
+  1. In `fill`, after the worktree list and before the branch loop, read the working-tree state
+     (`cached_uncommitted`) of every worktree that has a HEAD and no cached state, up to 4 at a
+     time (`std::thread::scope`): linked worktrees each through their own pooled repository
+     (`ctx.pool.get`), the main worktree on the scan's thread with the repository it already
+     holds (never lock it from another thread). `summarize` then finds them in the cache.
+  2. Keep the lock order (main repo, then worktree) and never hold the cache lock while git2
+     works.
+  3. Timings: log the parallel step as `status N× <wall ms>` so the line stays comparable.
+  4. A test: a repo with three worktrees with changes; the scan's entries carry the same
+     uncommitted counts as before.
+- **Acceptance:** same scan results; on `make-perf.mjs large` the first frontend scan's status
+  takes about a quarter of before; memory peak noted in the checkpoint.
+
+#### T31.2 ✋ Checkpoint — parallel worktree reads
+- Show the before / after scan lines on the perf repos (first scan and the refresh button).
+
+#### T31.3 Two-phase full scan
+- **Depends on:** T31.1
+- **Why:** rows on screen before their counts; the user chose dots in place, recent branches
+  waiting under older, and no saved list at launch (2026-12-06).
+- **Spec:** SPEC §1 "Active branch", §8 (`EntrySummary.pending`, `RepoScan.pending`,
+  `StashInfo.pending`), §10 "Two-phase full scan".
+- **Files:** `src-tauri/src/scan.rs`, `src-tauri/src/model.rs`, `src/lib/types.ts`.
+- **Steps:**
+  1. A cache-only mode for `scan_repo` / `fill` / `summarize` / `stashes`: take what the caches
+     hold and mark the rest `pending` instead of computing it (committed stats, working-tree
+     state, stash changes; the merged walk only when its cached state is for the current base).
+  2. `scan_all`: per repo thread, phase 1 in cache-only mode, `store` + emit, then, only when
+     something was pending, phase 2 as today and `store` + emit. Watcher rescans and
+     `summarize_one` stay one-phase.
+  3. The watcher race (SPEC §10): `update_worktree` and phase 2 both write the stored scan. Make
+     phase 2 not overwrite a worktree's newer count (e.g. a per-worktree generation in the cache
+     bumped when the watcher drops it; phase 2 rereads a worktree whose generation moved).
+  4. Tests: phase 1 on a cold cache gives pending entries and a recent branch under others;
+     phase 2 gives the one-phase result; warm caches give one non-pending phase.
+- **Acceptance:** on `make-perf.mjs large` the first `repo-updated` of frontend arrives in about
+  a second; the final scan equals today's.
+
+#### T31.4 Pending values in the Branches rows and stashes
+- **Depends on:** T31.3
+- **Spec:** SPEC §5 Branches (row line 2 "Diff", the first-scan line, Stashes rows).
+- **Reference:** add a pending row (and a pending stash row) to the Branches artboard of the
+  "Gitgel App Flow" canvas, publish it, copy the changed screen into `design/screens/` (CLAUDE.md).
+- **Files:** the Branches row and stash row components, `src/lib/types.ts` consumers, the i18n
+  files ("Counting…" in en and tr).
+- **Steps:**
+  1. A small `PendingDot` (6px, `text.faint`, pulsing; kept under reduced motion).
+  2. Row line 2: dots for the unknown parts, no state / conflicts pill while pending; the age is
+     the tip's. Stash rows: a dot for `N files`.
+  3. Anything that reads `ahead`, `files` or `uncommitted` as "—" / 0 (filters, project counts,
+     merged checks in menus) must treat a pending entry as unknown, not as 0.
+- **Acceptance:** on `make-perf.mjs large` the rows appear with dots, which turn into counts
+  without the rows jumping in height; `pnpm test` and lint pass.
+
+#### T31.5 ✋ Checkpoint — two-phase scan
+- Launch on the perf repos (`open large`): rows first, counts after; the refresh button; a
+  file change in a worktree during phase 2 still shows.

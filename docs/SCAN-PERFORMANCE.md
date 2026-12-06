@@ -131,6 +131,21 @@ In order of value for the effort:
    consider not rescanning a worktree whose watcher is still receiving a burst of events (debounce
    longer while events keep coming).
 
+### Reproduction and decision (2026-12-06)
+
+`scripts/make-perf.mjs large` rebuilds the first machine's frontend (543k commits, 1454 branches,
+19 worktrees, 40 stashes). On it the first scan is ~12 s (status 19× 6.6 s, stashes 2.5 s, merged
+2.1 s); status and stashes stay 5–8 times faster than in the log, so the real working trees and
+`-u` stashes are larger than the fixture's (30k files, 3000 untracked files a stash) or the
+machine is slower. Upstream's cost is the size of `.git/config`, not the history: 25 branches take
+12 ms with 21 `[branch]` sections, 110 ms with 1210, 224 ms with 1210 plus the keys editors add
+(`vscode-merge-base`, `github-pr-owner-number`); `tracking()` rereads the config for every branch.
+That is why deleting orphan branches sped the user's scans up. A local `main` 14k commits behind
+`origin/main` changed nothing.
+
+Decided: items 2 and 3 (parallel worktree reads, then a two-phase first scan that also defers
+the stash counts) as T31; item 1 is left out.
+
 ## What the user can do now
 
 - `git commit-graph write --reachable` (or `git maintenance start`, which keeps it up to date)

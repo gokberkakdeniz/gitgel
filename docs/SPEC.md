@@ -136,7 +136,9 @@ are Developer ID signed and notarized, no sandbox.
   drops through git actions (§15).
 - **Active branch:** checked out in a worktree, or committed in the last N days (Settings,
   default 14) and ahead of its base (or with a base picked by hand, even when not ahead of it:
-  otherwise picking a base at its own tip would hide it; user decision 2026-09-28).
+  otherwise picking a base at its own tip would hide it; user decision 2026-09-28). While a full
+  scan has not yet counted a recent branch's commits it stays under older and joins the active
+  ones once counted (§10 "Two-phase full scan", planned, T31.3).
 - **Base branch:** the branch whose name matches the repo's default base (e.g. `main`). It is
   compared with its upstream (the configured one, else `origin/<name>`) and is always listed, as
   the first row of its repo. Without a usable upstream (none, or one with no
@@ -160,7 +162,7 @@ configurable refresh.
 | Git access | **git2** (libgit2 bindings), `vendored-libgit2` (static, no system libgit2 or OpenSSL), default features (ssh/https) off, for every read. Writes are git actions (§0): the user's `git` through their login shell, as scripts run. Reading never needs git (only Blame shows nothing without it), so the app works on a Mac without it; there is no "git not found" screen: a git action then fails and its toast shows the shell's message. |
 | Repository objects | One `git2::Repository` per repo or worktree path, kept in a pool, never reopened per request. `Repository` is not `Sync`, so each sits in its own `Mutex`. |
 | Refresh | **File watching** (`notify-debouncer-full`, FSEvents, 300 ms debounce). **No polling, no timers.** An event recomputes only the affected repo or worktree; the backend pushes the result to the frontend as an event. A full rescan runs when the window gains focus and on the refresh button (which also rereads every working tree). Refresh is not configurable and no UI text mentions it. Details in §10. |
-| Performance | Results are cached so that a branch whose tip and base did not move is never recomputed, and a working tree is reread only after the watcher reports a change in it (§10 "Caches"). A full scan runs repos in parallel and emits each repo as soon as it is done, only if its result changed. Every scan, review, file read and watch round logs one line with its step timings (`src-tauri/src/timing.rs`). |
+| Performance | Results are cached so that a branch whose tip and base did not move is never recomputed, and a working tree is reread only after the watcher reports a change in it (§10 "Caches"). A full scan runs repos in parallel and emits each repo as soon as it is done, only if its result changed. A repo's worktrees are read in parallel too (planned, T31.1), and a full scan with work left after the caches emits each repo twice, so rows show up before their counts (§10 "Two-phase full scan", planned, T31.3). Every scan, review, file read and watch round logs one line with its step timings (`src-tauri/src/timing.rs`). |
 | Base | Stored per branch: `branchBases["<repoId>:<branch>"]`. |
 | Deleted branches | Entries keep `lastKnownTip` (SHA + when it was last seen), so a deleted branch can still show its last diff while the commit exists. |
 | Review | One screen for a whole project, files grouped per entry, one mode toggle. Single-branch review is the same screen with one group. |
@@ -714,7 +716,10 @@ Every active branch, whether or not it is in a project, and each repo's base bra
          rebase): `↑4 ↓2 / 9 / 3`. Uncommitted is 500 `accent.text` when above 0, faint
          otherwise, and "—" when the branch is not checked out; ahead or files unknown show "—".
          Tooltip: `4 ahead · 2 behind · 9 files · 3 uncommitted` (no "behind" part at 0; `· not
-         checked out` instead of the uncommitted part).
+         checked out` instead of the uncommitted part). While the entry is `pending`, each of
+         the three not yet known (uncommitted only when checked out) is a 6px `text.faint` dot
+         that pulses (opacity 0.35–1, 1.2 s; still under reduced motion) in its place, tooltip
+         "Counting…"; no state or conflicts pill until then (planned, T31.4).
        - Age: the tip commit's age, or, when the branch has uncommitted changes (staged,
          unstaged or untracked) edited after it, the newest modification time of those files
          (tooltip "Last change to uncommitted files").
@@ -774,7 +779,9 @@ Every active branch, whether or not it is in a project, and each repo's base bra
   count leaves them out too.
 - Repos sorted by their newest row, rows newest first (by the age shown). Pinned repos come
   first, in the order they were pinned (a missing one too), then the rest as above.
-- While the first scan runs: muted "Scanning repositories…" (the list fills in repo by repo).
+- While the first scan runs: muted "Scanning repositories…" (the list fills in repo by repo;
+  a repo's rows can come before their counts, which show pulsing dots until then; planned,
+  T31.4).
   With repos but no rows: serif 22px "No active branches" and "Branches checked out in a worktree
   or committed in the last D days show up here."
 - Esc clears the selection, otherwise the filter.
@@ -1802,6 +1809,7 @@ export interface EntrySummary {
   error: string | null;          // detail for git_error / base_missing
   upstream: Upstream | null;     // where it is pushed to (§15 "Sync"); null when detached, deleted or without a remote
   operation: Operation | null;   // a rebase / merge / cherry-pick / revert stopped in its worktree (§15)
+  pending: boolean;              // ahead/behind/files/add/del, uncommitted/conflicts/changedAt and the state are not computed yet (planned, T31.3)
 }
 export interface Operation {     // §15 "Operations in progress"
   kind: 'rebase' | 'merge' | 'cherry_pick' | 'revert';
@@ -1839,6 +1847,7 @@ export interface RepoScan {
   others: OtherBranch[];             // all other local branches except the base branch
   remotes: RemoteBranch[];           // remote-tracking branches with no local twin, newest first
   stashes: StashInfo[];              // the stash stack, newest first (§15)
+  pending: boolean;                  // first phase of a two-phase full scan: a second repo-updated follows (planned, T31.3)
 }
 export interface StashInfo {
   index: number;                     // n in stash@{n}; 0 is the newest
@@ -1848,6 +1857,7 @@ export interface StashInfo {
   branchExists: boolean;
   base: string;                      // the commit it was taken on (first parent)
   files: number | null;              // null when its changes could not be read
+  pending: boolean;                  // files not counted yet (planned, T31.3)
   createdAt: number;
 }
 export interface ScanResult { repos: RepoScan[]; scannedAt: number }
@@ -2365,6 +2375,25 @@ No polling. The backend watches the file system, recomputes what changed and pus
   scans, after rescans that changed the worktree list (also the rescan after a git action or
   script), and after adding, removing or locating a repo. A failed `watch` is logged; that root then relies on focus and refresh rescans.
 
+### Two-phase full scan (planned, T31.3)
+
+A full scan (`scan_all`: launch, refresh button, focus) reads each repo in two phases when the
+caches below cannot answer everything:
+
+1. **Refs:** base, worktrees, branches, remotes, nearest default, upstream and the stash stack, and
+   whatever the caches hold for each entry (committed stats, working-tree state, stash changes,
+   merged state). Nothing else is computed. Entries missing a cached value are `pending`; a recent
+   branch outside a worktree whose stats are not cached goes to `others` (it is only active when
+   ahead of its base, §1); the active entries are sorted by their tip's time. Emitted at once as
+   `repo-updated` with `pending: true`.
+2. **Fill:** the same scan with nothing skipped (the worktrees in parallel, T31.1); it fills the
+   caches, so it reuses what phase 1 found. Emitted again, `pending: false`.
+
+With nothing missing after phase 1 it is the only one (`pending: false`), so a scan with warm
+caches still emits once. Watcher rescans (`Refs`, `Worktree`) keep one phase. A change the
+watcher reports while phase 2 runs must still reach the screen: phase 2 must not store a count
+read before that change over the one the watcher job stored.
+
 ### Caches
 
 `src-tauri/src/cache.rs`; a result is reused as long as its inputs did not move:
@@ -2377,8 +2406,8 @@ No polling. The backend watches the file system, recomputes what changed and pus
   time-ordered history walk instead of an ancestry check per branch (it reads a commit's date
   for the stop condition only every 1024 commits: each read keeps the whole commit in libgit2's
   object cache); when the base moves forward only its new commits are walked.
-- **Working-tree state** per worktree folder, valid while its HEAD is unchanged and the watcher
-  reports nothing in it: uncommitted count, the HEAD ↔ working tree list, and the merge-base ↔
+- **Working-tree state** per worktree folder (a scan reads a repo's missing ones up to 4 at a
+  time; planned, T31.1), valid while its HEAD is unchanged and the watcher reports nothing in it: uncommitted count, the HEAD ↔ working tree list, and the merge-base ↔
   working tree list per merge-base (computed only on the paths the committed and uncommitted
   lists touch). The refresh button clears it; window focus does not.
 - **Commit changes** per `(repo, sha)`, kept until the repo is removed (commits never change).
@@ -2824,7 +2853,8 @@ actions (§0, "Writing stashes" below). Canvas flow P (P1, P5) and the Review pa
   `gitgel.branches.collapsedStashes`; while filtering open, collapsed as the bands are), padding 8px 16px 14px 52px (8px at the bottom
   while collapsed, as at the top), bottom border `border.row`. Rows: lead `package` icon, prefix `stash@{n}`, the message; sub line: the branch
   as an `accent` sm Pill (`<branch> · deleted` as `outline`; `detached HEAD` as `outline`),
-  `N files`, the age. The text filter applies (message, branch, repo name). Clicking a row opens
+  `N files` (a pulsing dot as in the Branches rows while the stash is `pending`; planned,
+  T31.4), the age. The text filter applies (message, branch, repo name). Clicking a row opens
   the stash review (P3) on it; the ⋮ button ("Stash options") opens a 280px menu: "Review
   changes ↵", "Apply to", "Pop to" (no second line; a chevron on the right), divider,
   danger "Drop…" (`⌫`). Apply to and Pop to open the worktree picker (P5) beside the item on
