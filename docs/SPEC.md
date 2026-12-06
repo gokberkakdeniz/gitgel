@@ -22,7 +22,8 @@ parts marked `(planned, Tn.m)` that an open task in `docs/TASKS.md` will add.
 ### Rules
 
 - **Reads through git2, writes through the git CLI.** Everything Gitgel reads comes from git2
-  (libgit2); the git binary is never run to read. Everything that changes a repository (the stash,
+  (libgit2); the git binary is never run to read, except for Blame (§5), whose `git blame` is far
+  faster than libgit2's (planned, T30.1). Everything that changes a repository (the stash,
   sync, commit, discard and ignore actions, §15) is a **git action**: the user's `git`, started only by a click, with a fixed
   command line built in `src-tauri/src/scripts/git.rs` and run like a script (§14: login shell,
   pty, toast, output panel, rescan when it ends). Values (a message, folders) go in `GITGEL_*`
@@ -30,7 +31,8 @@ parts marked `(planned, Tn.m)` that an open task in `docs/TASKS.md` will add.
   code; the exceptions are `src-tauri/src/apps.rs`, which starts the terminal the user set in
   Settings (WezTerm, or an Other command), `src-tauri/src/updates.rs`, which relaunches
   Gitgel with `open -n` after an update, and `src-tauri/src/ssh.rs`, which saves an SSH key's
-  passphrase in the Keychain with `ssh-add`. The one write outside git: before a discard,
+  passphrase in the Keychain with `ssh-add`, and `src-tauri/src/git/blame.rs`, which runs `git blame`
+  (planned, T30.1). The one write outside git: before a discard,
   `src-tauri/src/trash.rs` puts a copy of each file in the Trash (NSFileManager; §15 "Discard").
   Scripts and git actions run in a pty (`portable-pty`,
   `src-tauri/src/scripts/run.rs`). git2 is used only under `src-tauri/src/git/`; other modules
@@ -146,7 +148,7 @@ are Developer ID signed and notarized, no sandbox.
 
 **Out of scope:** writing to repositories beyond the git actions (§15; a user's script may do
 anything), review comments, GitHub/PR integration, fetching on its own (only the Fetch button fetches), launching agents, multiple
-windows, LSP, the git CLI for reading (even as a fallback), agent labels, a light theme,
+windows, LSP, the git CLI for reading (even as a fallback; Blame is the one exception, §0), agent labels, a light theme,
 configurable refresh.
 
 ---
@@ -155,7 +157,7 @@ configurable refresh.
 
 | Topic | Decision |
 |---|---|
-| Git access | **git2** (libgit2 bindings), `vendored-libgit2` (static, no system libgit2 or OpenSSL), default features (ssh/https) off, for every read. Writes are git actions (§0): the user's `git` through their login shell, as scripts run. Reading never needs git, so the app works on a Mac without it; there is no "git not found" screen: a git action then fails and its toast shows the shell's message. |
+| Git access | **git2** (libgit2 bindings), `vendored-libgit2` (static, no system libgit2 or OpenSSL), default features (ssh/https) off, for every read. Writes are git actions (§0): the user's `git` through their login shell, as scripts run. Reading never needs git (only Blame shows nothing without it; planned, T30.1), so the app works on a Mac without it; there is no "git not found" screen: a git action then fails and its toast shows the shell's message. |
 | Repository objects | One `git2::Repository` per repo or worktree path, kept in a pool, never reopened per request. `Repository` is not `Sync`, so each sits in its own `Mutex`. |
 | Refresh | **File watching** (`notify-debouncer-full`, FSEvents, 300 ms debounce). **No polling, no timers.** An event recomputes only the affected repo or worktree; the backend pushes the result to the frontend as an event. A full rescan runs when the window gains focus and on the refresh button (which also rereads every working tree). Refresh is not configurable and no UI text mentions it. Details in §10. |
 | Performance | Results are cached so that a branch whose tip and base did not move is never recomputed, and a working tree is reread only after the watcher reports a change in it (§10 "Caches"). A full scan runs repos in parallel and emits each repo as soon as it is done, only if its result changed. Every scan, review, file read and watch round logs one line with its step timings (`src-tauri/src/timing.rs`). |
@@ -272,7 +274,7 @@ gitgel/
       │  ├─ inspect.rs            # folder resolution (flow A2)
       │  ├─ refs.rs               # branches, default base, ref checks, tags, last fetch time
       │  ├─ worktrees.rs          # main + linked worktrees, ignore check, staged / tracked paths
-      │  ├─ blame.rs              # who last changed each line of a file (§5 "Blame")
+      │  ├─ blame.rs              # who last changed each line of a file: `git blame`, cached (§5 "Blame")
       │  ├─ diff.rs               # tree/workdir/commit diffs, FileChange conversion, blobs
       │  ├─ history.rs            # merge-base, ahead, revwalk, merged state, stack candidates,
       │  │                        # history pages and search (§16)
@@ -993,6 +995,15 @@ column hidden (`ReviewRail.dc.html`, tweak `list`).
   binary or too large file. `get_blame` (§9) reads it once per file shown, on a repository
   handle of its own (a long history takes seconds; the pooled handle stays free), and the text
   comes in when it is there (`src/monaco/blame.ts`).
+  (planned, T30.1) It reads `git blame --incremental` of the file at that commit (the git found
+  through the login shell, once per launch), and keeps the result per repository, commit and file
+  for as long as the app runs, so it runs once per commit and file. The text on screen is mapped
+  onto that by a line diff (a changed or added line reads "Not committed yet"); editing or saving
+  the file never runs it again. One runs at a time: a request for another file kills the one
+  running, and a second request for the same file waits for it. Past 60 s or 256 MB (the git
+  process's physical footprint) it is killed and that commit and file show no blame until the app
+  restarts. The user's git config cannot change it (`--ignore-revs-file ""`), and it never fetches
+  (`GIT_NO_LAZY_FETCH=1`).
 - **Jump between changes** (flow D4): counter "Change i of n" (`aria-live="polite"`, tabular
   numbers) and a ↑ ↓ pair. The current change has the 3px accent bar in both panes; jumping
   scrolls it to the top third of the view. At the last change of a file, ↓ turns accent
@@ -2051,7 +2062,7 @@ All commands live in `src-tauri/src/commands.rs` as `async fn`, run git and disk
 | `get_stash_changes` | `repoId, sha` | `StashChanges` |
 | `get_range_changes` | `repoId, oldest, newest: string\|null, worktreePath: string\|null` | `RangeChanges` (Review's picked rows, §16; `newest` null: to the working tree) |
 | `get_history` | `repoId, rev, base: string\|null, query, limit` | `HistoryPage` (§16) |
-| `get_blame` | `repoId, rev, path, content: string\|null` | `Blame` (§5 "Blame": `commits` and `hunks` of `{ start, lines, commit: index \| null }`; with `content` that text against `rev`; empty when `rev` lacks the file) |
+| `get_blame` | `repoId, rev, path, content: string\|null` | `Blame` (§5 "Blame": `commits` and `hunks` of `{ start, lines, commit: index \| null }`; with `content` that text against `rev`; empty when `rev` lacks the file, git is missing, or the blame was killed; planned, T30.1: from `git blame`, cached per commit and file) |
 | `read_file_pair` | `repoId, worktreePath: string\|null, change: FileChange` | `FilePair` |
 | `create_project` | `name, entries: EntryRef[]` | `ProjectConfig` |
 | `rename_project` | `projectId, name` | `Config` |
@@ -2188,8 +2199,9 @@ Notes:
 - git2 is used only under `src-tauri/src/git/`. No git2 type leaks out: SHAs are hex `String`s,
   errors `AppError`, results the types in §8.
 - `src-tauri/clippy.toml` turns every writing API into a compile error under `-D warnings`:
-  - `std::process::Command::new` (allowed only in `apps.rs` for the terminal and in `updates.rs`
-    for the relaunch after an update).
+  - `std::process::Command::new` (allowed only in `apps.rs` for the terminal, in `updates.rs`
+    for the relaunch after an update, in `ssh.rs` for `ssh-add` and in `git/blame.rs` for
+    `git blame` (planned, T30.1)).
   - `git2::Repository::` `init`, `init_bare`, `init_opts`, `clone`, `clone_recurse`,
     `checkout_head`, `checkout_index`, `checkout_tree`, `set_head`, `set_head_detached`,
     `set_head_bytes`, `commit`, `commit_signed`, `branch`, `branch_from_annotated_commit`,
