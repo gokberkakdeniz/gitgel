@@ -409,7 +409,7 @@ export function DiffView({
         ? [
             {
               range: new monaco.Range(start, 1, end, 1),
-              options: { isWholeLine: true, className: 'gg-current-change' },
+              options: { isWholeLine: true, lineNumberClassName: 'gg-current-change' },
             },
           ]
         : [];

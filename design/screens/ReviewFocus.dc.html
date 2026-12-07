@@ -1830,7 +1830,6 @@ class Component extends DCLogic {
     var nextChange = function () { if (!atLast) self.setState({ hunk: hIdx + 1 }); else if (nextPath) goFile(nextPath, 0); };
     var prevChange = function () { if (!atFirst) self.setState({ hunk: hIdx - 1 }); else if (prevPath) goFile(prevPath, -1); };
 
-    var cur = 'box-shadow: inset 3px 0 0 var(--accent-text); ';
     var base0 = 'display: flex; padding-right: 12px; color: var(--text-code); ';
     var hatch = 'background: repeating-linear-gradient(135deg, var(--bg-band) 0 4px, var(--bg-main) 4px 8px)';
     var foldText = function (r) { var n = r[6]; return '⋯ ' + n + ' unchanged line' + (n === 1 ? '' : 's'); };
@@ -1917,7 +1916,7 @@ class Component extends DCLogic {
     };
     var inNote = function (side, n) { if (n === '' || n == null) return false; return fNotes.some(function (x) { return x.side === side && !x.outdated && n >= x.from && n <= x.to; }); };
     var inDraft = function (side, n) { return !!DR && n !== '' && n != null && DR.side === side && n >= DR.from && n <= DR.to; };
-    var numStyle = function (on, padR) { return 'width: 44px; flex-shrink: 0; text-align: right; padding-right: ' + padR + 'px; ' + (on ? 'color: var(--accent-text); font-weight: 500' : 'color: var(--text-faint)'); };
+    var numStyle = function (on, padR, isCur) { return 'width: 44px; flex-shrink: 0; text-align: right; padding-right: ' + padR + 'px; ' + (on ? 'color: var(--accent-text); font-weight: ' + (isCur ? 700 : 500) : isCur ? 'color: var(--text-muted); font-weight: 700' : 'color: var(--text-faint)'); };
     var draftBg = 'background: rgba(var(--accent-rgb), 0.2)';
     // A fold hiding notes shows their count on the right of its row; clicking it unfolds the region.
     var foldNotes = function (r, sides) {
@@ -1931,11 +1930,11 @@ class Component extends DCLogic {
       return { isLine: true, ln: r[0], lt: r[1], rn: r[2], rt: r[3],
         lPick: pickLine('l', r[0]), rPick: pickLine('r', r[2]), pickHint: 'Pick the line (⇧-click: the lines up to it)',
         lb: barFor('l', r[0], LS && LS.side === 'l' && r[0] === LS.to && changedSel('l')), rb: barFor('r', r[2], LS && LS.side === 'r' && r[2] === LS.to && changedSel('r')),
-        lnStyle: numStyle(inNote('l', r[0]) || inDraft('l', r[0]) || inSel('l', r[0]), 12) + '; cursor: pointer', rnStyle: numStyle(inNote('r', r[2]) || inDraft('r', r[2]) || inSel('r', r[2]), 12) + '; cursor: pointer',
+        lnStyle: numStyle(inNote('l', r[0]) || inDraft('l', r[0]) || inSel('l', r[0]), 12, hunkOf[i] === hIdx && (k === 'mod' || k === 'del')) + '; cursor: pointer', rnStyle: numStyle(inNote('r', r[2]) || inDraft('r', r[2]) || inSel('r', r[2]), 12, hunkOf[i] === hIdx && (k === 'mod' || k === 'add')) + '; cursor: pointer',
         lMenu: diffMenu(k === 'mod' || k === 'del', 'l', r[0]), rMenu: diffMenu(k === 'mod' || k === 'add', 'r', r[2]),
         lMark: k === 'mod' || k === 'del' ? '−' : '', rMark: k === 'mod' || k === 'add' ? '+' : '',
-        lStyle: base0 + (hunkOf[i] === hIdx ? cur : '') + (k === 'add' ? hatch : k ? 'background: rgba(var(--danger-rgb), 0.17)' : '') + (inDraft('l', r[0]) ? '; ' + draftBg : inSel('l', r[0]) ? '; ' + selBg : ''),
-        rStyle: base0 + (hunkOf[i] === hIdx ? cur : '') + (k === 'del' ? hatch : k ? 'background: rgba(var(--success-rgb), 0.15)' : '') + (inDraft('r', r[2]) ? '; ' + draftBg : inSel('r', r[2]) ? '; ' + selBg : '') };
+        lStyle: base0 + (k === 'add' ? hatch : k ? 'background: rgba(var(--danger-rgb), 0.17)' : '') + (inDraft('l', r[0]) ? '; ' + draftBg : inSel('l', r[0]) ? '; ' + selBg : ''),
+        rStyle: base0 + (k === 'del' ? hatch : k ? 'background: rgba(var(--success-rgb), 0.15)' : '') + (inDraft('r', r[2]) ? '; ' + draftBg : inSel('r', r[2]) ? '; ' + selBg : '') };
     });
     var linesZ = [];
     lines.forEach(function (l, i) {
@@ -1958,16 +1957,16 @@ class Component extends DCLogic {
         var eStyle = kind === 'eadd' ? gutterBar('var(--success)') : kind === 'emod' ? gutterBar('var(--warning)') : 'width: 14px; flex-shrink: 0';
         uLines.push({ isLine: true, on: '', nn: nn, mark: '', t: t, menu: diffMenu(!!kind, 'r', nn), style: base0 + (inDraft('r', nn) ? draftBg : inSel('r', nn) ? selBg : ''), markStyle: eStyle,
           pick: pickLine('r', nn), pickHint: 'Pick the line (⇧-click: the lines up to it)', b: barFor('r', nn, !!kind),
-          onStyle: 'display: none', nnStyle: numStyle(inNote('r', nn) || inDraft('r', nn) || inSel('r', nn), 12) + '; cursor: pointer' });
+          onStyle: 'display: none', nnStyle: numStyle(inNote('r', nn) || inDraft('r', nn) || inSel('r', nn), 12, isCur && !!kind) + '; cursor: pointer' });
         if (removedTop) { removedTop = false; uLines[uLines.length - 1].markStyle = removedMark.replace('align-self: flex-end; margin: 0 14px -4px 0', 'align-self: flex-start; margin: -4px 14px 0 0'); }
         zonesAt('', nn, 102, 110).forEach(function (x) { uLines.push({ isZone: true, z: x.z, zStyle: 'height: ' + x.z.h + 'px; overflow: hidden' }); });
         return;
       }
       var bg = kind === 'del' ? 'background: rgba(var(--danger-rgb), 0.17)' : kind === 'add' ? 'background: rgba(var(--success-rgb), 0.15)' : '';
       var uSide = kind === 'del' ? 'l' : 'r', uNum = kind === 'del' ? on : nn, uDr = inDraft(uSide, uNum), uSel = inSel(uSide, uNum);
-      uLines.push({ isLine: true, on: on, nn: nn, mark: mark, t: t, menu: diffMenu(!!kind, uSide, uNum), style: base0 + (isCur ? cur : '') + bg + (uDr ? '; ' + draftBg : uSel ? '; ' + selBg : ''), markStyle: 'width: 14px; flex-shrink: 0; color: ' + (kind === 'del' ? 'var(--danger)' : 'var(--success)'),
+      uLines.push({ isLine: true, on: on, nn: nn, mark: mark, t: t, menu: diffMenu(!!kind, uSide, uNum), style: base0 + bg + (uDr ? '; ' + draftBg : uSel ? '; ' + selBg : ''), markStyle: 'width: 14px; flex-shrink: 0; color: ' + (kind === 'del' ? 'var(--danger)' : 'var(--success)'),
         pick: pickLine(uSide, uNum), pickHint: 'Pick the line (⇧-click: the lines up to it)', b: barFor(uSide, uNum, !!kind || (rows || []).some(function (x) { return x[4] && x[4] !== 'fold' && inSel(uSide, uSide === 'l' ? x[0] : x[2]); })),
-        onStyle: numStyle(uSide === 'l' && (inNote('l', on) || uDr || uSel), 8) + '; cursor: pointer', nnStyle: numStyle(uSide === 'r' && (inNote('r', nn) || uDr || uSel), 12) + '; cursor: pointer' });
+        onStyle: numStyle(uSide === 'l' && (inNote('l', on) || uDr || uSel), 8, isCur && uSide === 'l') + '; cursor: pointer', nnStyle: numStyle(uSide === 'r' && (inNote('r', nn) || uDr || uSel), 12, isCur && uSide === 'r') + '; cursor: pointer' });
       zonesAt(kind === 'del' ? on : '', kind === 'del' ? '' : nn, 102, 110).forEach(function (x) { uLines.push({ isZone: true, z: x.z, zStyle: 'height: ' + x.z.h + 'px; overflow: hidden' }); });
     };
     var flush = function () {

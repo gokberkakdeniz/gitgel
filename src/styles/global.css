@@ -123,9 +123,10 @@ a:hover {
   margin-left: 0;
 }
 
-/* The current change of the diff (flow D4): an accent bar on its left edge in both panes. */
-.monaco-editor .gg-current-change {
-  box-shadow: inset 3px 0 0 var(--accent-text);
+/* The current change of the diff (flow D4): its line numbers in bold, in both panes. */
+.monaco-editor .line-numbers.gg-current-change {
+  color: var(--text-muted);
+  font-weight: 700;
 }
 
 /* The editor layout's gutter (SPEC §5 Review "Diff"), as VS Code marks a file's changes: a bar

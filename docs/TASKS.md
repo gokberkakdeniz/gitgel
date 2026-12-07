@@ -522,6 +522,7 @@ it was done within a topic.
 - [x] Blame of Uncommitted shows nothing when the file's blame failed or was killed, instead of "Not committed yet" on every line — 2026-12-06
 - [x] Blame's git process is no longer killed past 256 MB (a large file's blame needs more), only past 60 s — 2026-12-06
 - [x] Diff view: a third layout, Editor (⌥V cycles Split → Unified → Editor): the new file alone as an editor shows it, no removed lines, VS Code's gutter marks (green bar on added lines, amber on changed ones, a red mark where lines were removed); a click on a mark opens VS Code's change peek (the change with 3 lines around it, Stage / Discard / ↑ ↓ / ×) — 2026-12-07
+- [x] Diff view: the current change shows with its line numbers in bold instead of an accent bar on its left edge — 2026-12-07
 
 ### Git actions
 - [x] Stashes after T19.4: the stash pane's Apply / Pop go straight to the worktree

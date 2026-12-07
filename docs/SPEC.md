@@ -377,7 +377,7 @@ colours 4.5:1 on their ground, syntax colours 3.5:1).
   (overrides Monaco's `.diagonal-fill`).
 - Folded unchanged region: `#1a1917`, text in `text.faint`. Monaco's own fold text is used
   (accepted deviation from the reference's "⋯ N unchanged lines").
-- Current change (§5 Review): 3px accent bar `inset 3px 0 0 #7fb3c4` on its lines in both panes.
+- Current change (§5 Review): its line numbers bold (700) in `text.muted`, in both panes.
 
 Monaco theme `gitgel-dark` (base `vs-dark`): background `#141311`, foreground
 `#e0ddd6`, line numbers `#75726b` (active `#a09d96`), inserted line `#5db87226`, removed line
@@ -940,7 +940,7 @@ column hidden (`ReviewRail.dc.html`, tweak `list`).
   numbers and the code beside added lines in `success.text` and changed lines in `warning.text`,
   and a red (`danger.text`) 4px triangle on the edge where lines were removed, under the line
   before them; Monaco's unified view with its removed-line zones left out, so everything else is
-  as in Unified, and right-clicking the line with a removed mark acts on that change; no current-change bar). A
+  as in Unified, and right-clicking the line with a removed mark acts on that change). A
   click on a mark opens VS Code's change peek under the change (`monaco/ChangePeek.tsx`; again on
   it, Esc or its ×: closed): a view zone from the editor's left edge to the scrollbar, 1px top and
   bottom edges in the mark's colour with a 6px arrow up to the mark; a 28px `bg.elevated` header
@@ -1027,7 +1027,7 @@ column hidden (`ReviewRail.dc.html`, tweak `list`).
   commit and file show no blame until the app restarts; its memory is not limited. The user's git config cannot change it (`--ignore-revs-file ""`), and it never fetches
   (`GIT_NO_LAZY_FETCH=1`).
 - **Jump between changes** (flow D4): counter "Change i of n" (`aria-live="polite"`, tabular
-  numbers) and a ↑ ↓ pair. The current change has the 3px accent bar in both panes; jumping
+  numbers) and a ↑ ↓ pair. The current change has its line numbers in bold in both panes; jumping
   scrolls it to the top third of the view. At the last change of a file, ↓ turns accent
   (`rgba(79,143,163,0.18)`, `#a3cad6` icon), its tooltip becomes "Next (⌥↓)", and pressing it
   opens the next file in list order (expanding a collapsed group) at its first change. ↑ at the first change does the same

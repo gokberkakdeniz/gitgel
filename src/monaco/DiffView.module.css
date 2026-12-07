@@ -89,8 +89,3 @@
   background: transparent !important;
   border: 0 !important;
 }
-
-/* No current-change bar there either: beside the gutter's it reads as a second one. */
-.editorLayout :global(.monaco-editor .gg-current-change) {
-  box-shadow: none;
-}
