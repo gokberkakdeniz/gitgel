@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.16 — 2026-12-07
+
+### New
+- Editor diff layout in Review (`⌥V`).
+
+### Improved
+- Review's current change has bold line numbers.
+
+### Fixed
+- Switching Review's diff layout keeps the current change.
+
 ## 0.2.15 — 2026-12-06
 
 ### Fixed
