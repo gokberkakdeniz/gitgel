@@ -760,8 +760,10 @@ export function DiffView({
     const h = nav.current.hunks[index];
     if (!h) return;
     setPeek({ fileKey: latest.current.fileKey, hunk: h });
-    goTo(index);
+    // Scrolled to once the peek has moved: the one it leaves takes its room with it.
+    peekReveal.current = index;
   };
+  const peekReveal = useRef<number | null>(null);
   /** A click on the gutter's mark at `line`: its change's peek opens, or closes when it is open. */
   const peekAtRef = useRef((_line: number) => {});
   peekAtRef.current = (line) => {
@@ -843,6 +845,10 @@ export function DiffView({
     });
     zonesRef.current = next;
     setZones(next);
+    const reveal = peekReveal.current;
+    peekReveal.current = null;
+    if (reveal !== null) requestAnimationFrame(() => goTo(reveal));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [specKey, editorOn]);
   const fitZone = (z: PlacedZone, height: number) => {
     // A card not on screen (its zone in a fold) measures 0: keep its last height, so the zone has
