@@ -556,6 +556,7 @@ pub enum DiffLayout {
     #[default]
     Split,
     Unified,
+    Editor,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

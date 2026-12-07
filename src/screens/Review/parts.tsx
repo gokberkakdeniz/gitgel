@@ -5,7 +5,7 @@ import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useCommandSource } from '../../commands/registry';
 import { useEffect, useRef, useState } from 'react';
 import { Checkbox } from '../../components/Checkbox';
-import { ChevronDownIcon, Icon, SplitIcon, UnifiedIcon } from '../../components/icons';
+import { ChevronDownIcon, EditorIcon, Icon, SplitIcon, UnifiedIcon } from '../../components/icons';
 import { KindBadge } from '../../components/KindBadge';
 import { Menu, MenuDivider, MenuItem, MenuLabel, MenuSegmented } from '../../components/Menu';
 import { FileOpenItems } from '../../components/OpenItems';
@@ -26,6 +26,13 @@ import { showsAsImage } from '../../monaco/ImageDiff';
 import styles from './parts.module.css';
 import { dirLabel } from './selection';
 import { stashMeta, type ReviewStash } from './stashes';
+
+/** The diff layouts, in ⌥V's order. */
+const LAYOUTS: DiffLayout[] = ['split', 'unified', 'editor'];
+const LAYOUT_LABEL = { split: 'review.split', unified: 'review.unified', editor: 'review.editor' } as const;
+const LAYOUT_COMMAND = { split: 'cmd.viewSplit', unified: 'cmd.viewUnified', editor: 'cmd.viewEditor' } as const;
+const LAYOUT_ICON = { split: SplitIcon, unified: UnifiedIcon, editor: EditorIcon };
+const nextLayout = (l: DiffLayout) => LAYOUTS[(LAYOUTS.indexOf(l) + 1) % LAYOUTS.length];
 
 /** A file menu's "File History": the commits that changed it (SPEC §16 "File history"). */
 function FileHistoryItem({ path, open, onDone }: { path: string; open: (path: string) => void; onDone: () => void }) {
@@ -54,7 +61,8 @@ export function useDiffView() {
   const saveView = (patch: Partial<Settings>) => {
     if (settings) void updateSettings({ ...settings, ...patch });
   };
-  const toggleLayout = () => saveView({ diffView: layout === 'split' ? 'unified' : 'split' });
+  // ⌥V: split → unified → editor → split.
+  const toggleLayout = () => saveView({ diffView: nextLayout(layout) });
   const toggleWs = () => saveView({ ignoreWhitespace: !ignoreWs });
   const blame = settings?.diffBlame ?? false;
   const toggleBlame = () => saveView({ diffBlame: !blame });
@@ -84,7 +92,7 @@ export function useDiffView() {
       commands: [
         {
           id: 'view:layout',
-          title: t(layout === 'split' ? 'cmd.viewUnified' : 'cmd.viewSplit'),
+          title: t(LAYOUT_COMMAND[nextLayout(layout)]),
           group,
           keys: '⌥V',
           run: toggleLayout,
@@ -202,6 +210,8 @@ function ViewMenu({
   onToggleBlame: () => void;
 }) {
   const [at, setAt] = useState<DOMRect | null>(null);
+  const shown = fixed ? 'split' : layout;
+  const Shown = LAYOUT_ICON[shown];
   return (
     <>
       <button
@@ -213,15 +223,15 @@ function ViewMenu({
         className={at ? `${styles.viewButton} ${styles.viewButtonOpen}` : styles.viewButton}
         onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}
       >
-        {layout === 'split' || fixed ? <SplitIcon /> : <UnifiedIcon />}
-        <span>{layout === 'split' || fixed ? t('review.split') : t('review.unified')}</span>
+        <Shown />
+        <span>{t(LAYOUT_LABEL[shown])}</span>
         <ChevronDownIcon size={9} />
       </button>
       {at && (
         <Popover anchorRect={at} width={300} alignRight onClose={() => setAt(null)}>
           <Menu aria-label={t('review.diffView')}>
             <MenuLabel>{t('review.layout')}</MenuLabel>
-            {(['split', 'unified'] as const).map((l) => (
+            {LAYOUTS.map((l) => (
               <MenuItem
                 key={l}
                 checked={layout === l}
@@ -231,7 +241,7 @@ function ViewMenu({
                   setAt(null);
                 }}
               >
-                {l === 'split' ? t('review.split') : t('review.unified')}
+                {t(LAYOUT_LABEL[l])}
               </MenuItem>
             ))}
             <MenuDivider />

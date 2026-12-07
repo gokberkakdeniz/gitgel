@@ -249,6 +249,7 @@ gitgel/
 │  └─ monaco/   monaco.ts  setup.ts  theme.ts  language.ts  DiffView.tsx  ImageDiff.tsx  position.ts  changeNav.ts  blame.ts
 │               # NoteZone.tsx (a note's card and form in the diff, §5 "Notes")
 │               # FoldNotes.tsx (a fold's count of the notes it hides, §5 "Notes")
+│               # ChangePeek.tsx (the editor layout's change peek, §5 "Diff")
 │               # lineStage.ts (the diff's Stage / Unstage of picked lines, §15 "Stage")
 └─ src-tauri/
    ├─ Cargo.toml  Cargo.lock  rust-toolchain.toml  clippy.toml  tauri.conf.json  build.rs
@@ -932,9 +933,24 @@ column hidden (`ReviewRail.dc.html`, tweak `list`).
   `bg.pressed` and `text.strong`) open to the left of its counts, which stay last: `undo`
   "Discard Changes…" (§15 "Discard", this file) and `plus` "Stage <file>" / minus "Unstage
   <file>". A count that is 0 is left out, so `+N` alone sits at the right edge too.
-- **Diff:** Monaco diff editor, read-only, **Split** (side by side, default) or **Unified**
+- **Diff:** Monaco diff editor, read-only, **Split** (side by side, default), **Unified**
   (removed lines shown as view zones above the added ones; line-number columns may differ from
-  the reference, accepted). Unchanged regions fold according to the view menu's **Context**
+  the reference, accepted) or **Editor** (the new side alone, as an editor shows the file: no
+  removed lines and no line colours; VS Code's gutter marks instead, a 3px bar between the line
+  numbers and the code beside added lines in `success.text` and changed lines in `warning.text`,
+  and a red (`danger.text`) 4px triangle on the edge where lines were removed, under the line
+  before them; Monaco's unified view with its removed-line zones left out, so everything else is
+  as in Unified, and right-clicking the line with a removed mark acts on that change; no current-change bar). A
+  click on a mark opens VS Code's change peek under the change (`monaco/ChangePeek.tsx`; again on
+  it, Esc or its ×: closed): a view zone from the editor's left edge to the scrollbar, 1px top and
+  bottom edges in the mark's colour with a 6px arrow up to the mark; a 28px `bg.elevated` header
+  with the file name (13 `text.strong`), `<compare label> - i of n changes` (12 muted) and 24×22
+  icon buttons: Stage Change / Unstage Change (`plus` / `remove`, as the menu offers them),
+  Discard Change (`undo`, an Unstaged row), Next Change / Previous Change (↓ ↑, wrapping in the
+  file, disabled with one change) and Close (Esc); under it the change as a unified diff in the
+  editor's colours with 3 unchanged lines either side, both line numbers, `−` / `+` and
+  `diff.del.bg` / `diff.add.bg` rows, at most 300px tall (then it scrolls). A change that goes
+  away (staged, discarded), another file or another layout closes it. Unchanged regions fold according to the view menu's **Context**
   (default: changes only, 3 lines around each change; Whole file shows everything). No minimap, overview ruler or sticky scroll;
   `useInlineViewWhenSpaceIsLimited: false`. **Right-click** (Monaco's own menu is off) opens a
   230px menu on the lines selected (when the click is inside the selection, else the clicked line;
@@ -971,10 +987,11 @@ column hidden (`ReviewRail.dc.html`, tweak `list`).
   half empty. The view button then reads "Split" whatever the layout and is disabled (opacity
   0.5). A side the webview cannot decode says "Binary file not shown". An SVG that is text
   keeps its text diff.
-- **Diff view menu:** the view button (split or unified icon + "Split" / "Unified" + chevron;
+- **Diff view menu:** the view button (split, unified or editor icon + "Split" / "Unified" /
+  "Editor" + chevron;
   28px, `#211f1c`, open state `#2a2825` with accent border) opens a 300px menu (`role="menu"`,
   right-aligned under the button): "Layout" label, `menuitemradio`
-  Split / Unified (⌥V), divider, **Context** ("Context" label, `menuitemradio`
+  Split / Unified / Editor (⌥V cycles them in that order), divider, **Context** ("Context" label, `menuitemradio`
   "Changes only" (⌥C), then an indented row "Lines around changes" (12px muted, starts at the
   label column) with a small segmented 3 / 5 / 10 on the right (track `bg.track`, padding 2,
   radius 7; buttons min 28 × 22, mono 11, active `bg.pressed` + `text.strong`), then
@@ -1271,7 +1288,7 @@ outside or leaving the page closes it (`src/commands/`).
   `localStorage` `gitgel.recentCommands`), then by group in this order:
   - **Review** (Review): Switch Branch… ⇧⌘B (branch scope), Search Commits ⌘K, Hide Commits or
     Show Commits ⌥⌘B, Next / Previous
-    Change ⌥↓ / ⌥↑, Newer / Older Commit ⌥⇧↑ / ⌥⇧↓, and the view: Split View or Unified View ⌥V,
+    Change ⌥↓ / ⌥↑, Newer / Older Commit ⌥⇧↑ / ⌥⇧↓, and the view: Unified View, Editor View or Split View ⌥V (the next layout),
     Whole File or Changes Only ⌥C, Ignore Whitespace or Show Whitespace ⌥W, Show Blame or Hide Blame ⌥B (each names the other
     state; the view ones in a stash stack too).
   - **Branch** (Review's open branch, as its ⋮ menu has them): Change Base… (opens the Base menu
@@ -1493,7 +1510,7 @@ open.
   2. Uncommitted applies to the whole project.
   3. A Branches row opens single-branch review.
   4. ↑ ↓ (⌥↑ / ⌥↓) jump between changes and continue into the next / previous file.
-  5. The view button switches Split / Unified and Ignore whitespace (and the
+  5. The view button switches Split / Unified / Editor and Ignore whitespace (and the
      context: changes only with 3 / 5 / 10 lines, or the whole file — flow D9).
   6. With whitespace ignored, an indentation-only line is no longer a change and the chip shows.
   7. Clicking a commit shows only that commit's changes against its parent; ↑ ↓ (⌥⇧↑ / ⌥⇧↓)
@@ -1566,7 +1583,7 @@ either end or next to another goes too), unless this file says that item is show
 | | Collapse or expand all repos | ⌥-click a repo band | Branches |
 | Review | Next / previous change | ⌥↓ / ⌥↑ | continues into the next / previous file |
 | | Newer / older commit | ⌥⇧↑ / ⌥⇧↓ | with no commit picked, ⌥⇧↓ picks the newest |
-| | Split / Unified | ⌥V | |
+| | Split / Unified / Editor | ⌥V | cycles |
 | | Ignore whitespace | ⌥W | |
 | | Blame | ⌥B | |
 | | Add Note | ⌥N | on the selected lines, else the cursor's (§5 "Notes") |
@@ -1696,7 +1713,7 @@ export interface ProjectConfig {
   createdAt: string;             // ISO 8601 UTC
   entries: EntryConfig[];
 }
-export type DiffLayout = 'split' | 'unified';
+export type DiffLayout = 'split' | 'unified' | 'editor';
 export type NumberFormat = 'plain-dot' | 'plain-comma' | 'group-comma-dot' | 'group-dot-comma' | 'group-space-dot' | 'group-space-comma';
 export interface Settings {
   defaultBaseOrder: string[];    // default ["origin/HEAD", "main", "master"]
@@ -2456,7 +2473,7 @@ Icons (copy into `src/components/icons.tsx`): sidebar toggle `Sidebar.dc.html:27
 `:30`, `:33`; plus `:40` (small, footer `:87`); branch `:45` (large `Main.dc.html:81`); search
 `:54`; sort/filter `:57`; folder `:83` (folder-plus `Main.dc.html:149`); gear `:90`; refresh
 `Main.dc.html:32`; chevron down `Main.dc.html:136`; close `Main.dc.html:140`; more
-`Projects.dc.html:39`. Split / unified / check icons come from `ReviewFocus.dc.html`'s view menu.
+`Projects.dc.html:39`. Split / unified / check icons come from `ReviewFocus.dc.html`'s view menu; the editor icon is the same frame with a gutter bar and two lines.
 
 ---
 

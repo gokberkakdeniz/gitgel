@@ -80,3 +80,17 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* The editor layout (SPEC §5 Review "Diff"): the new side without Monaco's line colours; its
+   changes are marked in the gutter instead (global.css `.gg-gutter`). */
+.editorLayout :global(.monaco-editor .line-insert),
+.editorLayout :global(.monaco-editor .char-insert),
+.editorLayout :global(.monaco-editor .gutter-insert) {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+/* No current-change bar there either: beside the gutter's it reads as a second one. */
+.editorLayout :global(.monaco-editor .gg-current-change) {
+  box-shadow: none;
+}

@@ -211,6 +211,16 @@ export function UnifiedIcon({ size = 14, className, strokeWidth: sw }: IconProps
   );
 }
 
+/** The editor layout: the new file alone, its changes marked in the gutter. */
+export function EditorIcon({ size = 14, className, strokeWidth: sw }: IconProps) {
+  return (
+    <Svg size={size} strokeWidth={sw ?? 1.7} className={className}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M7.5 9v6M11 9.5h5.5M11 14.5h3.5" />
+    </Svg>
+  );
+}
+
 export function CheckIcon({ size = 14, className, strokeWidth: sw }: IconProps) {
   return (
     <Svg size={size} strokeWidth={sw ?? 2.2} className={className}>
@@ -660,6 +670,7 @@ const ICONS = {
   keyboard: KeyboardIcon,
   split: SplitIcon,
   unified: UnifiedIcon,
+  editor: EditorIcon,
   info: InfoIcon,
   help: HelpIcon,
   warning: WarningIcon,

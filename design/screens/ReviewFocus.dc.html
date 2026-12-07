@@ -1947,7 +1947,22 @@ class Component extends DCLogic {
     });
     lines = linesZ;
     var uLines = [], pend = [];
+    // Editor layout: the new side alone, its changes marked in the gutter (VS Code's): a bar on
+    // added (eadd) and changed (emod) lines, a red mark under the line removed lines followed.
+    var editorView = view === 'editor';
+    var gutterBar = function (c) { return 'width: 14px; flex-shrink: 0; box-shadow: inset 3px 0 0 ' + c; };
+    var removedMark = 'width: 0; height: 0; flex-shrink: 0; align-self: flex-end; margin: 0 14px -4px 0; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 5px solid var(--danger); position: relative; z-index: 1';
+    var removedTop = false;
     var uRow = function (on, nn, mark, t, kind, isCur) {
+      if (editorView) {
+        var eStyle = kind === 'eadd' ? gutterBar('var(--success)') : kind === 'emod' ? gutterBar('var(--warning)') : 'width: 14px; flex-shrink: 0';
+        uLines.push({ isLine: true, on: '', nn: nn, mark: '', t: t, menu: diffMenu(!!kind, 'r', nn), style: base0 + (inDraft('r', nn) ? draftBg : inSel('r', nn) ? selBg : ''), markStyle: eStyle,
+          pick: pickLine('r', nn), pickHint: 'Pick the line (⇧-click: the lines up to it)', b: barFor('r', nn, !!kind),
+          onStyle: 'display: none', nnStyle: numStyle(inNote('r', nn) || inDraft('r', nn) || inSel('r', nn), 12) + '; cursor: pointer' });
+        if (removedTop) { removedTop = false; uLines[uLines.length - 1].markStyle = removedMark.replace('align-self: flex-end; margin: 0 14px -4px 0', 'align-self: flex-start; margin: -4px 14px 0 0'); }
+        zonesAt('', nn, 102, 110).forEach(function (x) { uLines.push({ isZone: true, z: x.z, zStyle: 'height: ' + x.z.h + 'px; overflow: hidden' }); });
+        return;
+      }
       var bg = kind === 'del' ? 'background: rgba(var(--danger-rgb), 0.17)' : kind === 'add' ? 'background: rgba(var(--success-rgb), 0.15)' : '';
       var uSide = kind === 'del' ? 'l' : 'r', uNum = kind === 'del' ? on : nn, uDr = inDraft(uSide, uNum), uSel = inSel(uSide, uNum);
       uLines.push({ isLine: true, on: on, nn: nn, mark: mark, t: t, menu: diffMenu(!!kind, uSide, uNum), style: base0 + (isCur ? cur : '') + bg + (uDr ? '; ' + draftBg : uSel ? '; ' + selBg : ''), markStyle: 'width: 14px; flex-shrink: 0; color: ' + (kind === 'del' ? 'var(--danger)' : 'var(--success)'),
@@ -1958,6 +1973,18 @@ class Component extends DCLogic {
     var flush = function () {
       if (!pend.length) return;
       var isCur = hunkOf[pend[0]] === hIdx;
+      if (editorView) {
+        var news = pend.filter(function (i) { return rows[i][4] === 'mod' || rows[i][4] === 'add'; });
+        var added = pend.every(function (i) { return rows[i][4] === 'add'; });
+        if (!news.length) {
+          // Only removed lines: a red mark under the line before them (above the first at the top).
+          for (var k = uLines.length - 1; k >= 0 && !uLines[k].isLine; k--);
+          if (k >= 0) uLines[k].markStyle = removedMark; else removedTop = true;
+        }
+        news.forEach(function (i) { var r = rows[i]; uRow('', r[2], '', r[3], added ? 'eadd' : 'emod', isCur); });
+        pend = [];
+        return;
+      }
       pend.forEach(function (i) { var r = rows[i]; if (r[4] === 'mod' || r[4] === 'del') uRow(r[0], '', '−', r[1], 'del', isCur); });
       pend.forEach(function (i) { var r = rows[i]; if (r[4] === 'mod' || r[4] === 'add') uRow('', r[2], '+', r[3], 'add', isCur); });
       pend = [];
@@ -1974,6 +2001,7 @@ class Component extends DCLogic {
       { kind: 'label', label: 'Layout' },
       { label: 'Split', check: view === 'split', kbd: '⌥V', onSelect: function () { setView('split'); } },
       { label: 'Unified', check: view === 'unified', kbd: '⌥V', onSelect: function () { setView('unified'); } },
+      { label: 'Editor', check: view === 'editor', kbd: '⌥V', onSelect: function () { setView('editor'); } },
       { kind: 'sep' },
       { kind: 'label', label: 'Context' },
       { label: 'Changes Only', check: context === 'changes', kbd: '⌥C', onSelect: function () { self.setState({ context: 'changes' }); } },
@@ -2413,7 +2441,7 @@ class Component extends DCLogic {
       filePlaceOn: selFiles.length > 0, filePlace: (selFiles.indexOf(selFile) + 1) + '/' + selFiles.length,
       ignoreWs: ignoreWs, toggleWs: function () { self.setState({ ignoreWs: !ignoreWs, hunk: 0 }); },
       openView: menuAt({ kind: 'view' }, true), viewOpen: viewOpen,
-      viewIcon: view === 'split' ? 'split' : 'unified', viewLabel: view === 'split' ? 'Split' : 'Unified',
+      viewIcon: view, viewLabel: view === 'split' ? 'Split' : view === 'editor' ? 'Editor' : 'Unified',
       viewBtnStyle: 'display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; ' + (viewOpen ? 'background: var(--bg-hover); color: var(--text-strong); border: 1px solid var(--accent)' : 'background: var(--bg-elevated); color: var(--text-body); border: 1px solid var(--border)'),
       hasHunks: nH > 0,
       navLabel: 'Change ' + (hIdx + 1) + ' of ' + nH,
@@ -2422,7 +2450,7 @@ class Component extends DCLogic {
       prevCross: atFirst && !!prevPath, nextCross: atLast && !!nextPath,
       prevTitle: atFirst ? (prevPath ? 'Previous file (⌥↑)' : 'First change') : 'Previous change (⌥↑)',
       nextTitle: atLast ? (nextPath ? 'Next file (⌥↓)' : 'Last change') : 'Next change (⌥↓)',
-      showSplit: !!rows && view === 'split', showUnified: !!rows && view === 'unified', lines: lines, uLines: uLines,
+      showSplit: !!rows && view === 'split', showUnified: !!rows && view !== 'split', lines: lines, uLines: uLines,
       noSample: !!selFile && !rows, noFile: !selFile,
       emptyText: selRow === 'wip' ? 'No changes' : selRow === 'multi' ? 'Pick consecutive commits to see their diff' : 'No files',
       menuOn: !!M && menuItems.length > 0, menuItems: menuItems, menuW: menuW, menuLabel: menuLabel, menuStyle: menuStyle,

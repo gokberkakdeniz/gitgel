@@ -4,6 +4,7 @@ import * as monaco from './monaco';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CopyIcon, HistoryIcon, Icon, LinkIcon, NoteIcon } from '../components/icons';
+import { ChangePeek, changeKind, peekRows } from './ChangePeek';
 import { Menu, MenuDivider, MenuItem } from '../components/Menu';
 import { FileOpenItems } from '../components/OpenItems';
 import { Popover } from '../components/Popover';
@@ -57,6 +58,52 @@ function folding(context: DiffContext, contextLines: number): monaco.editor.IDif
   return context === 'whole'
     ? { enabled: false }
     : { enabled: true, contextLineCount: contextLines, minimumLineCount: 3, revealLineCount: 20 };
+}
+
+/** The editor layout (SPEC §5 Review "Diff"): the new side alone, as an editor shows the file.
+ * Monaco's unified view puts the removed lines between the new ones as view zones; those (and
+ * any filler) are left out while `skip()` holds. Monaco removes zones by id and ignores an id it
+ * does not have, so a left-out zone gets one of its own. */
+function withoutRemovedLines(ed: monaco.editor.ICodeEditor, skip: () => boolean) {
+  const change = ed.changeViewZones.bind(ed);
+  let serial = 0;
+  ed.changeViewZones = (callback) =>
+    change((acc) =>
+      callback(
+        skip()
+          ? {
+              addZone: (zone) =>
+                zone.domNode.classList.contains('line-delete') || zone.domNode.classList.contains('diagonal-fill')
+                  ? `gg-left-out-${++serial}`
+                  : acc.addZone(zone),
+              removeZone: (id) => acc.removeZone(id),
+              layoutZone: (id) => acc.layoutZone(id),
+            }
+          : acc,
+      ),
+    );
+}
+
+/** The editor layout's gutter: a bar beside added (green) and changed (amber) lines, a red mark
+ * where lines were removed (under the line before them; above the first line at the top). */
+function gutterMarks(hunks: Hunk[]): monaco.editor.IModelDeltaDecoration[] {
+  const bar = (from: number, to: number, kind: string) => ({
+    range: new monaco.Range(from, 1, to, 1),
+    options: { isWholeLine: true, linesDecorationsClassName: `gg-gutter gg-gutter-${kind}` },
+  });
+  return hunks.flatMap((h) => {
+    if (h.modifiedEnd === 0) {
+      if (h.originalEnd === 0) return [];
+      return [
+        bar(
+          Math.max(1, h.modifiedStart),
+          Math.max(1, h.modifiedStart),
+          h.modifiedStart > 0 ? 'removed' : 'removed-top',
+        ),
+      ];
+    }
+    return [bar(h.modifiedStart, h.modifiedEnd, h.originalEnd === 0 ? 'added' : 'changed')];
+  });
 }
 
 /** The current change and how many there are. */
@@ -190,6 +237,8 @@ interface Props {
   onShowCommit?: ((sha: string, path: string) => void) | null;
   /** Notes on lines; none (no branch, a stash), no notes and no Add Note. */
   notes?: DiffNotes | null;
+  /** What is compared, as the file bar says it (the editor layout's change peek). */
+  compareLabel?: string;
 }
 
 /** Side-by-side diff of one file. The editor stays mounted; only its content changes. */
@@ -222,6 +271,7 @@ export function DiffView({
   onFileHistory = null,
   onShowCommit = null,
   notes = null,
+  compareLabel = '',
 }: Props) {
   const [ready, setReady] = useState(false);
   /** The right-click menu: where it opens and the lines it refers to (`modified`: the new side). */
@@ -262,6 +312,10 @@ export function DiffView({
     () => ({
       ...OPTIONS,
       renderSideBySide: layout === 'split',
+      // The editor layout marks changes in its own gutter, without Monaco's + / −.
+      renderIndicators: layout !== 'editor',
+      // Nor the old side's line numbers Monaco keeps beside the new ones (not in its typings).
+      hideOriginalLineNumbers: layout === 'editor',
       ignoreTrimWhitespace: ignoreWhitespace,
       hideUnchangedRegions: folding(context, contextLines),
       tabSize,
@@ -324,6 +378,8 @@ export function DiffView({
     /** The line at the top of the view before new content of the same file came in. */
     keepLine: null as number | null,
     decorations: [] as monaco.editor.IEditorDecorationsCollection[],
+    /** The editor layout's gutter marks (the new side). */
+    gutter: null as monaco.editor.IEditorDecorationsCollection | null,
     /** The texts `hunks` were computed for; picked lines are staged only from those. */
     hunksFor: null as Shown | null,
   });
@@ -361,12 +417,21 @@ export function DiffView({
     n.decorations[1].set(h ? deco(h.modifiedStart, h.modifiedEnd) : []);
   };
 
+  /** The editor layout's gutter marks for the changes on screen; none in the other layouts. */
+  const markGutter = () => {
+    const n = nav.current;
+    const text = n.hunksFor;
+    if (!n.gutter) return;
+    if (latest.current.layout !== 'editor' || !text) return n.gutter.clear();
+    n.gutter.set(gutterMarks(withoutEmptySide(n.hunks, text.original, text.modified)));
+  };
+
   const goTo = (index: number) => {
     const m = mounted.current;
     const n = nav.current;
     const h = n.hunks[index];
     if (!m || !h) return;
-    const target = hunkTarget(h, latest.current.layout === 'unified');
+    const target = hunkTarget(h, latest.current.layout !== 'split');
     const ed = target.side === 'original' ? m.editor.getOriginalEditor() : m.editor.getModifiedEditor();
     n.jumping = true;
     // Top third of the view; both sides scroll together.
@@ -406,6 +471,7 @@ export function DiffView({
       modifiedEnd: c.modifiedEndLineNumber,
     }));
     setHunksVersion((v) => v + 1);
+    markGutter();
     const { fileKey: wanted, land: where } = latest.current;
     if (n.restart) {
       // Whitespace setting changed: the changes are different ones now, start at the first.
@@ -445,6 +511,7 @@ export function DiffView({
   // Switching layout keeps the current change and brings it back into view.
   const firstLayout = useRef(true);
   useEffect(() => {
+    markGutter();
     if (firstLayout.current) {
       firstLayout.current = false;
       return;
@@ -659,7 +726,8 @@ export function DiffView({
       return at ? [{ note, ...at }] : [];
     });
   }, [notesOn, notes, sideLines, draft?.editId]);
-  const unified = layout === 'unified';
+  /** Unified and editor show the new side alone. */
+  const unified = layout !== 'split';
   /** A removed line's place: the old side in split, else the new line its change ends on. */
   const oldPlace = (line: number): Omit<ZoneSpec, 'key'> | null => {
     if (!unified) return { editor: 'original', after: line };
@@ -668,7 +736,57 @@ export function DiffView({
   };
   const place = (side: Note['side'], to: number) =>
     side === 'new' ? { editor: 'modified' as const, after: to } : oldPlace(to);
+  // ---- The editor layout's change peek (VS Code's): a click on a gutter mark opens the change ----
+  const [peek, setPeek] = useState<{ fileKey: string; hunk: Hunk } | null>(null);
+  const peekText = nav.current.hunksFor;
+  const peekHunks =
+    peekText && peekText === shownText.current
+      ? withoutEmptySide(nav.current.hunks, peekText.original, peekText.modified)
+      : [];
+  const sameHunk = (a: Hunk, b: Hunk) =>
+    a.originalStart === b.originalStart &&
+    a.originalEnd === b.originalEnd &&
+    a.modifiedStart === b.modifiedStart &&
+    a.modifiedEnd === b.modifiedEnd;
+  const peekReady = layout === 'editor' && !!data && data.fileKey === fileKey && !message;
+  const peekIndex =
+    peek && peekReady && peek.fileKey === fileKey ? nav.current.hunks.findIndex((h) => sameHunk(h, peek.hunk)) : -1;
+  const peekHunk = peekIndex >= 0 ? peekHunks[peekIndex] : undefined;
+  // Another file, another layout, or the change is gone (staged, discarded): it closes.
+  useEffect(() => {
+    if (peek && (!peekReady || peek.fileKey !== fileKey || peekIndex < 0)) setPeek(null);
+  }, [peek, peekReady, fileKey, peekIndex]);
+  const peekTo = (index: number) => {
+    const h = nav.current.hunks[index];
+    if (!h) return;
+    setPeek({ fileKey: latest.current.fileKey, hunk: h });
+    goTo(index);
+  };
+  /** A click on the gutter's mark at `line`: its change's peek opens, or closes when it is open. */
+  const peekAtRef = useRef((_line: number) => {});
+  peekAtRef.current = (line) => {
+    const inRange = peekHunks.findIndex((h) => h.modifiedEnd > 0 && line >= h.modifiedStart && line <= h.modifiedEnd);
+    const index =
+      inRange >= 0
+        ? inRange
+        : peekHunks.findIndex((h) => h.modifiedEnd === 0 && h.originalEnd > 0 && Math.max(1, h.modifiedStart) === line);
+    if (index < 0) return;
+    if (index === peekIndex) setPeek(null);
+    else peekTo(index);
+  };
+  const peekOpen = useRef(false);
+  peekOpen.current = !!peekHunk;
+
   const specs: ZoneSpec[] = [
+    ...(peekHunk
+      ? [
+          {
+            key: 'peek',
+            editor: 'modified' as const,
+            after: peekHunk.modifiedEnd === 0 ? peekHunk.modifiedStart : peekHunk.modifiedEnd,
+          },
+        ]
+      : []),
     ...placed.flatMap((p) => {
       const at = place(p.note.side, p.to);
       return at ? [{ key: p.note.id, ...at }] : [];
@@ -897,6 +1015,31 @@ export function DiffView({
   }, [zones, notes?.reveal, landed, fileKey]);
 
   const zoneBody = (z: PlacedZone): ReactNode => {
+    if (z.key === 'peek') {
+      if (!peekHunk || !peekText) return null;
+      const cut = [wholeCut(peekHunk)];
+      const l = z.ed.getLayoutInfo();
+      return (
+        <ChangePeek
+          path={change.path}
+          label={compareLabel}
+          index={peekIndex}
+          count={peekHunks.length}
+          kind={changeKind(peekHunk)}
+          rows={peekRows(peekHunk, sideLines.old, sideLines.new)}
+          language={language}
+          tabSize={tabSize}
+          arrowLeft={l.decorationsLeft + 3}
+          stage={canStage && lineStage ? { unstage: lineStage.unstage, run: () => stageCuts(cut, peekText) } : null}
+          onDiscard={canStage && lineStage?.discard ? () => discardCuts(cut, peekText) : null}
+          onStep={(dir) => peekTo((peekIndex + dir + peekHunks.length) % peekHunks.length)}
+          onClose={() => {
+            setPeek(null);
+            z.ed.focus();
+          }}
+        />
+      );
+    }
     if (z.key === 'draft') {
       if (!draft) return null;
       return (
@@ -928,7 +1071,7 @@ export function DiffView({
   };
 
   return (
-    <div ref={viewRef} className={styles.view}>
+    <div ref={viewRef} className={layout === 'editor' ? `${styles.view} ${styles.editorLayout}` : styles.view}>
       {ready && (
         <DiffEditor
           theme={effective}
@@ -945,6 +1088,8 @@ export function DiffView({
             const original = editor.getOriginalEditor();
             const modified = editor.getModifiedEditor();
             nav.current.decorations = [original.createDecorationsCollection(), modified.createDecorationsCollection()];
+            nav.current.gutter = modified.createDecorationsCollection();
+            withoutRemovedLines(modified, () => latest.current.layout === 'editor');
             editor.onDidUpdateDiff(onDiffUpdated);
             blameRef.current.deco = modified.createDecorationsCollection();
             noteDeco.current = [original.createDecorationsCollection(), modified.createDecorationsCollection()];
@@ -971,6 +1116,21 @@ export function DiffView({
               markBlameRef.current();
             });
             modified.onDidChangeModelContent(() => markBlameRef.current());
+            // Editor layout: a click on a gutter mark opens its change's peek; Esc closes it.
+            modified.onMouseDown((e) => {
+              const line = e.target.position?.lineNumber;
+              if (
+                latest.current.layout === 'editor' &&
+                line &&
+                e.target.type === monaco.editor.MouseTargetType.GUTTER_LINE_DECORATIONS
+              )
+                peekAtRef.current(line);
+            });
+            modified.onKeyDown((e) => {
+              if (e.keyCode !== monaco.KeyCode.Escape || !peekOpen.current) return;
+              e.preventDefault();
+              setPeek(null);
+            });
             // Scrolling by hand moves "current" to the first change in view.
             modified.onDidScrollChange(() => {
               const n = nav.current;
@@ -1014,7 +1174,14 @@ export function DiffView({
                 const lines = inSel
                   ? cutHunks(hunks, { side, from: sel.startLineNumber, to, lines: ed.getModel()?.getLineCount() ?? 0 })
                   : [];
-                const at = zone ?? hunkAt(hunks, side, line);
+                // Editor layout: the line with a removed-lines mark stands for that change.
+                const removedHere =
+                  latest.current.layout === 'editor' && side === 'modified'
+                    ? (hunks.find(
+                        (h) => h.originalEnd > 0 && h.modifiedEnd === 0 && Math.max(1, h.modifiedStart) === line,
+                      ) ?? null)
+                    : null;
+                const at = zone ?? hunkAt(hunks, side, line) ?? removedHere;
                 const change = at ? [wholeCut(at)] : null;
                 setMenu({
                   rect,
@@ -1221,7 +1388,7 @@ export function DiffView({
       )}
       {zones.map((z) =>
         createPortal(
-          <ZoneBody ed={z.ed} onHeight={(h) => fitZone(z, h)}>
+          <ZoneBody ed={z.ed} full={z.key === 'peek'} onHeight={(h) => fitZone(z, h)}>
             {zoneBody(z)}
           </ZoneBody>,
           z.node,
@@ -1242,10 +1409,13 @@ export function DiffView({
  * height. */
 function ZoneBody({
   ed,
+  full = false,
   onHeight,
   children,
 }: {
   ed: monaco.editor.ICodeEditor;
+  /** From the editor's left edge (the change peek), not the code column. */
+  full?: boolean;
   onHeight: (height: number) => void;
   children: ReactNode;
 }) {
@@ -1254,7 +1424,8 @@ function ZoneBody({
   report.current = onHeight;
   const view = () => {
     const l = ed.getLayoutInfo();
-    return { width: Math.max(0, l.width - l.contentLeft - l.verticalScrollbarWidth), left: l.contentLeft };
+    const left = full ? 0 : l.contentLeft;
+    return { width: Math.max(0, l.width - left - l.verticalScrollbarWidth), left };
   };
   const [box, setBox] = useState(view);
   useEffect(() => {

@@ -24,7 +24,7 @@ export interface ProjectConfig {
   createdAt: string; // ISO 8601 UTC
   entries: EntryConfig[];
 }
-export type DiffLayout = 'split' | 'unified';
+export type DiffLayout = 'split' | 'unified' | 'editor';
 export type DiffContext = 'changes' | 'whole';
 export type Appearance = 'system' | 'light' | 'dark';
 export type CommitRows = 'two-line' | 'one-line';

@@ -128,6 +128,41 @@ a:hover {
   box-shadow: inset 3px 0 0 var(--accent-text);
 }
 
+/* The editor layout's gutter (SPEC §5 Review "Diff"), as VS Code marks a file's changes: a bar
+   beside added (green) and changed (amber) lines, a red mark where lines were removed. */
+.monaco-editor .margin-view-overlays .gg-gutter::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+}
+/* A click opens the change's peek (DiffView). */
+.monaco-editor .margin-view-overlays .gg-gutter {
+  cursor: pointer;
+}
+.monaco-editor .margin-view-overlays .gg-gutter-added::before {
+  background: var(--success-text);
+}
+.monaco-editor .margin-view-overlays .gg-gutter-changed::before {
+  background: var(--warning-text);
+}
+.monaco-editor .margin-view-overlays .gg-gutter-removed::before,
+.monaco-editor .margin-view-overlays .gg-gutter-removed-top::before {
+  top: auto;
+  bottom: -4px;
+  width: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--danger-text);
+  z-index: 1;
+}
+.monaco-editor .margin-view-overlays .gg-gutter-removed-top::before {
+  top: -4px;
+  bottom: auto;
+}
+
 /* Notes (SPEC §5 Review "Notes"): the noted lines' numbers, the lines of the note being
    written (or whose card is hovered). */
 .monaco-editor .line-numbers.gg-note-line {

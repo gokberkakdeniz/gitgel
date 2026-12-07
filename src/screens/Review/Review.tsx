@@ -429,6 +429,7 @@ export function StashReview({ repoId, backLabel, focusKey }: { repoId: string; b
                     onToggleContext={() => view.viewRef.current.toggleContext()}
                     onCommitStep={() => {}}
                     onFocusFilter={() => {}}
+                    compareLabel={`${base.slice(0, 7)} ↔ stash@{${stash.index}}`}
                   />
                 </>
               ) : (
@@ -956,6 +957,16 @@ export function BranchView({ repoId, rev, backLabel, lastKnown, project }: Props
   const file = fileIndex >= 0 ? files[fileIndex] : undefined;
   const fileId = fileIndex >= 0 ? fileIds[fileIndex] : null;
   const wipRow = wipShown && fileIndex >= 0 ? wipRows[fileIndex] : undefined;
+  /** What the diff compares: "a41c9e2 ↔ 7f3b2d1", "index ↔ working tree" (the file bar, the change peek). */
+  const compareLabel = isMulti
+    ? `${spanned?.parent?.slice(0, 7) ?? t('review.emptyTree')} ↔ ${newest ? newest.slice(0, 7) : t('history.workingTree')}`
+    : current === WIP
+      ? wipRow?.sec === 's'
+        ? t('history.headToIndex')
+        : t('history.indexToTree')
+      : stash
+        ? `${stashBase.slice(0, 7)} ↔ stash@{${stash.index}}`
+        : `${commitChanges?.parent?.slice(0, 7) ?? t('review.emptyTree')} ↔ ${commit?.shortSha}`;
 
   // The hidden list's rail (SPEC §5 "Hidden list column"): Changes and the branch's own commits.
   const railRows: RailRow[] = rows.flatMap((r): RailRow[] => {
@@ -2514,17 +2525,7 @@ export function BranchView({ repoId, rev, backLabel, lastKnown, project }: Props
             <>
               <FileBar
                 file={file}
-                label={
-                  isMulti
-                    ? `${spanned?.parent?.slice(0, 7) ?? t('review.emptyTree')} ↔ ${newest ? newest.slice(0, 7) : t('history.workingTree')}`
-                    : current === WIP
-                      ? wipRow?.sec === 's'
-                        ? t('history.headToIndex')
-                        : t('history.indexToTree')
-                      : stash
-                        ? `${stashBase.slice(0, 7)} ↔ stash@{${stash.index}}`
-                        : `${commitChanges?.parent?.slice(0, 7) ?? t('review.emptyTree')} ↔ ${commit?.shortSha}`
-                }
+                label={compareLabel}
                 view={view}
                 nav={nav}
                 place={{ at: fileIndex + 1, of: fileIds.length }}
@@ -2573,6 +2574,7 @@ export function BranchView({ repoId, rev, backLabel, lastKnown, project }: Props
                 onToggleBlame={() => viewRef.current.toggleBlame()}
                 onFileHistory={stash ? null : fileHistory}
                 onShowCommit={stash ? null : showCommit}
+                compareLabel={compareLabel}
               />
             </>
           )}
