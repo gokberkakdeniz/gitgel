@@ -1033,7 +1033,7 @@ column hidden (`ReviewRail.dc.html`, tweak `list`).
   opens the next file in list order (expanding a collapsed group) at its first change. ↑ at the first change does the same
   backwards and lands on the previous file's last change. Disabled only at the very first / last
   change of the whole list ("First change" / "Last change"). Scrolling by hand moves "current" to
-  the first change in view. Picking a file lands on its first change. A file with no line
+  the first change in view once it is out of view (a layout switch keeps it). Picking a file lands on its first change. A file with no line
   changes (binary, too large, rename only) shows "No line changes" ("Only whitespace changed"
   when whitespace is ignored), and ↑ ↓ go straight to the neighbouring file.
 - **Notes** (canvas page "Review", W1–W12; `screens/Review/notes.tsx`, `monaco/NoteZone.tsx`,

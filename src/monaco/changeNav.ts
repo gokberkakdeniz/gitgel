@@ -47,11 +47,24 @@ export function prev(s: NavState): NavStep {
 }
 
 /**
- * The hunk that counts as current after scrolling by hand: the first one ending at or after the
- * first visible line (modified side); past the last, the last one.
+ * The hunk that counts as current after scrolling by hand: the current one while it is still in
+ * view (lines `first`..`last`, modified side), else the first one ending at or after the first
+ * visible line; past the last, the last one.
  */
-export function hunkAtScroll(hunks: Hunk[], firstVisibleLine: number): number | null {
+export function hunkAtScroll(
+  hunks: Hunk[],
+  firstVisibleLine: number,
+  lastVisibleLine = firstVisibleLine,
+  current: number | null = null,
+): number | null {
   if (hunks.length === 0) return null;
+  const c = current === null ? undefined : hunks[current];
+  if (
+    c &&
+    Math.max(1, c.modifiedStart) <= lastVisibleLine &&
+    Math.max(c.modifiedEnd, c.modifiedStart) >= firstVisibleLine
+  )
+    return current;
   const i = hunks.findIndex((h) => Math.max(h.modifiedEnd, h.modifiedStart) >= firstVisibleLine);
   return i >= 0 ? i : hunks.length - 1;
 }

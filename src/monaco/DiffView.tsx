@@ -1137,12 +1137,14 @@ export function DiffView({
               e.preventDefault();
               setPeek(null);
             });
-            // Scrolling by hand moves "current" to the first change in view.
+            // Scrolling by hand moves "current" to the first change in view, once it is out of view.
             modified.onDidScrollChange(() => {
               const n = nav.current;
               if (n.jumping || n.hunks.length === 0) return;
-              const first = modified.getVisibleRanges()[0]?.startLineNumber ?? 1;
-              const index = hunkAtScroll(n.hunks, first);
+              const ranges = modified.getVisibleRanges();
+              const first = ranges[0]?.startLineNumber ?? 1;
+              const last = ranges[ranges.length - 1]?.endLineNumber ?? first;
+              const index = hunkAtScroll(n.hunks, first, last, n.index);
               if (index !== n.index) {
                 n.index = index;
                 mark();

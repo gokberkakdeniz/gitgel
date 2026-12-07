@@ -62,4 +62,11 @@ describe('hunks', () => {
     expect(hunkAtScroll(hunks, 900)).toBe(2);
     expect(hunkAtScroll([], 1)).toBeNull();
   });
+
+  it('keeps the current change while it is in view', () => {
+    expect(hunkAtScroll(hunks, 1, 40, 1)).toBe(1);
+    expect(hunkAtScroll(hunks, 15, 60, 2)).toBe(2);
+    expect(hunkAtScroll(hunks, 21, 60, 1)).toBe(2);
+    expect(hunkAtScroll(hunks, 1, 10, 2)).toBe(0);
+  });
 });
